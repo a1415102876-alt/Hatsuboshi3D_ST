@@ -44,3 +44,16 @@ test('publish tree includes player, Three.js, resource indexes and pre-download 
  const app=await fs.readFile(path.join(root,'dist/hatsu-produce-local/app.js'),'utf8');
  assert.equal(/new URL\("\.\.\/mmd-dialogue-stage\/beat-player\.js[^\n]+, document\.baseURI \|\| window\.location\.href\)/.test(app),false,'Actual Beat launcher must use the remote asset base');
 });
+test('Git stores every locally tracked manifest asset byte-for-byte',async t=>{
+ const {execFileSync}=await import('node:child_process');
+ const git=(args,input)=>execFileSync('git',['-c','safe.directory='+root.split(path.sep).join('/').replace(/\/+$/,''),...args],{cwd:root,input,maxBuffer:1<<26}).toString().trim().split('\n');
+ try{git(['rev-parse','--git-dir'])}catch{t.skip('not a Git checkout');return}
+ const stage=path.join(root,'mmd-dialogue-stage');
+ const {assets}=JSON.parse(await fs.readFile(path.join(stage,'resource-manifest.json')));
+ const tracked=new Set(git(['ls-files','mmd-dialogue-stage']));
+ const files=Object.entries(assets).map(([key,entry])=>path.relative(root,path.join(stage,entry.local||key)).split(path.sep).join('/')).filter(file=>tracked.has(file));
+ assert.ok(files.length>0);
+ // Deployments build from Git, so a line-ending filter would change the bytes the manifest pins.
+ const filtered=git(['hash-object','--stdin-paths'],files.join('\n')),raw=git(['hash-object','--no-filters','--stdin-paths'],files.join('\n'));
+ assert.deepEqual(files.filter((_,i)=>filtered[i]!==raw[i]),[]);
+});

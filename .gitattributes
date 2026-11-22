@@ -11,3 +11,8 @@
 *.webp -text
 *.woff -text
 *.woff2 -text
+# resource-manifest.json pins these by exact size and SHA-256, so Git must not
+# rewrite their line endings (the Player repo uses the same exemption).
+mmd-dialogue-stage/secondary-motion-profiles/** -text
+mmd-dialogue-stage/gakumas-secondary-motion.json -text
+mmd-dialogue-stage/secondary-motion-manifest.json -text
