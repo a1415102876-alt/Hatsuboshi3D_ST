@@ -4020,6 +4020,13 @@ function syncHomeChatLock() {
   const suggestBtn = field('sandboxSuggestBtn');
   const suggestPanel = field('sandboxSuggestPanel');
   const allowed = isHomeFreeChatAllowed();
+  const hasCommissionChoices = Boolean(
+    state?.commissions?.pending
+    && Array.isArray(state.commissions.pending.options)
+    && state.commissions.pending.options.length > 0
+    && !commissionSceneRequest,
+  );
+  const suggestAllowed = allowed || hasCommissionChoices;
   if (input) {
     input.disabled = !allowed;
     if (allowed) {
@@ -4028,13 +4035,15 @@ function syncHomeChatLock() {
     } else {
       input.placeholder = app.chatState?.pending
         ? `${producedShortLabel()}正在回复…`
-        : '仅在主页未选择行动时可和担当闲聊';
+        : hasCommissionChoices
+          ? '请点击右侧「选项」选择本次委托的现场处理'
+          : '仅在主页未选择行动时可和担当闲聊';
       input.setAttribute('aria-label', '输入框已锁定');
     }
   }
   if (sendBtn) sendBtn.disabled = !allowed;
-  if (suggestBtn) suggestBtn.disabled = !allowed;
-  if (!allowed && suggestPanel && !suggestPanel.hidden) {
+  if (suggestBtn) suggestBtn.disabled = !suggestAllowed;
+  if (!suggestAllowed && suggestPanel && !suggestPanel.hidden) {
     suggestPanel.hidden = true;
     suggestBtn?.setAttribute('aria-expanded', 'false');
   }

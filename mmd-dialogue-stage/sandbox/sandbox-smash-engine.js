@@ -267,68 +267,81 @@ export const STAGE_LIST = Object.freeze(Object.values(SMASH_STAGES));
  */
 export const IDOL_SMASH_PROFILES = Object.freeze({
   花海咲季: Object.freeze({
-    rank: '大象段位', styleLabel: '横向重击狂人', preferredFighter: 'pinya',
-    aggression: 0.88, smashBias: 0.72, specialBias: 0.35, edgeGuard: 0.28, dodgeRate: 0.12, reactionMs: 140,
+    rank: '大象段位', tier: 4, styleLabel: '横向重击狂人', preferredFighter: 'pinya',
+    aggression: 0.90, smashBias: 0.78, specialBias: 0.42, edgeGuard: 0.30, dodgeRate: 0.20,
+    reactionMs: 110, attackCooldownMs: 155, idleChance: 0.0, whiffChance: 0.0,
     intro: '「哼哼，让你见识一下姐姐的蓄力重击！」',
   }),
   葛城莉莉娅: Object.freeze({
-    rank: '传奇猛犸', styleLabel: '场外截杀大师', preferredFighter: 'devil',
-    aggression: 0.76, smashBias: 0.42, specialBias: 0.45, edgeGuard: 0.90, dodgeRate: 0.68, reactionMs: 75,
+    rank: '传奇猛犸', tier: 5, styleLabel: '场外截杀大师', preferredFighter: 'devil',
+    aggression: 0.84, smashBias: 0.48, specialBias: 0.48, edgeGuard: 0.90, dodgeRate: 0.72,
+    reactionMs: 75, attackCooldownMs: 105, idleChance: 0.0, whiffChance: 0.0,
     intro: '「对、对不起前辈……拿起手柄就忍不住认真起来了！」',
   }),
   藤田琴音: Object.freeze({
-    rank: '黄金仓鼠', styleLabel: '连招抢攻型', preferredFighter: 'hamster',
-    aggression: 0.72, smashBias: 0.38, specialBias: 0.50, edgeGuard: 0.30, dodgeRate: 0.24, reactionMs: 155,
+    rank: '黄金仓鼠', tier: 1, styleLabel: '连招抢攻型', preferredFighter: 'hamster',
+    aggression: 0.62, smashBias: 0.30, specialBias: 0.42, edgeGuard: 0.08, dodgeRate: 0.12,
+    reactionMs: 260, attackCooldownMs: 500, idleChance: 0.20, whiffChance: 0.14,
     intro: '「这次绝对不会输给制作人！输了要请可乐饼哦！」',
   }),
   月村手毬: Object.freeze({
-    rank: '白金孤狼', styleLabel: '上头追击型', preferredFighter: 'devil',
-    aggression: 0.80, smashBias: 0.56, specialBias: 0.42, edgeGuard: 0.55, dodgeRate: 0.32, reactionMs: 120,
+    rank: '白金孤狼', tier: 3, styleLabel: '上头追击型', preferredFighter: 'devil',
+    aggression: 0.80, smashBias: 0.56, specialBias: 0.44, edgeGuard: 0.48, dodgeRate: 0.36,
+    reactionMs: 140, attackCooldownMs: 225, idleChance: 0.04, whiffChance: 0.0,
     intro: '「……只是陪你玩一局而已，我可不会放水。」',
   }),
   秦谷美铃: Object.freeze({
-    rank: '云端树懒', styleLabel: '稳健防反型', preferredFighter: 'hatsumi',
-    aggression: 0.46, smashBias: 0.35, specialBias: 0.52, edgeGuard: 0.35, dodgeRate: 0.58, reactionMs: 130,
+    rank: '黄金仓鼠', tier: 1, styleLabel: '稳健防反型', preferredFighter: 'hatsumi',
+    aggression: 0.44, smashBias: 0.28, specialBias: 0.45, edgeGuard: 0.08, dodgeRate: 0.28,
+    reactionMs: 265, attackCooldownMs: 540, idleChance: 0.24, whiffChance: 0.10,
     intro: '「慢悠悠地打一局吧～制作人可别太着急哦。」',
   }),
   花海佑芽: Object.freeze({
-    rank: '热血幼狮', styleLabel: '直球突进型', preferredFighter: 'hamster',
-    aggression: 0.92, smashBias: 0.55, specialBias: 0.55, edgeGuard: 0.25, dodgeRate: 0.10, reactionMs: 150,
+    rank: '热血幼狮', tier: 2, styleLabel: '直球突进型', preferredFighter: 'hamster',
+    aggression: 0.82, smashBias: 0.50, specialBias: 0.52, edgeGuard: 0.16, dodgeRate: 0.14,
+    reactionMs: 195, attackCooldownMs: 340, idleChance: 0.10, whiffChance: 0.08,
     intro: '「哇哦！我要像姐姐一样一口气把制作人轰飞！」',
   }),
   筱泽广: Object.freeze({
-    rank: '理论大师', styleLabel: '走位牵制型', preferredFighter: 'hatsumi',
-    aggression: 0.52, smashBias: 0.30, specialBias: 0.62, edgeGuard: 0.48, dodgeRate: 0.44, reactionMs: 165,
+    rank: '黄金仓鼠', tier: 1, styleLabel: '走位牵制型', preferredFighter: 'hatsumi',
+    aggression: 0.48, smashBias: 0.26, specialBias: 0.55, edgeGuard: 0.10, dodgeRate: 0.22,
+    reactionMs: 280, attackCooldownMs: 520, idleChance: 0.22, whiffChance: 0.14,
     intro: '「胜率计算完毕……手速如果跟不上，也会很有趣。」',
   }),
   仓本千奈: Object.freeze({
-    rank: '萌新小鸡', styleLabel: '手忙脚乱型', preferredFighter: 'hatsumi',
-    aggression: 0.66, smashBias: 0.40, specialBias: 0.58, edgeGuard: 0.12, dodgeRate: 0.14, reactionMs: 190,
+    rank: '萌新小鸡', tier: 0, styleLabel: '手忙脚乱型', preferredFighter: 'hatsumi',
+    aggression: 0.42, smashBias: 0.20, specialBias: 0.40, edgeGuard: 0.0, dodgeRate: 0.0,
+    reactionMs: 370, attackCooldownMs: 780, idleChance: 0.36, whiffChance: 0.28,
     intro: '「哈哇哇～老师请手下留情！我要出绝招啦！」',
   }),
   十王星南: Object.freeze({
-    rank: '一番星(苦手)', styleLabel: '战略试探型', preferredFighter: 'hatsumi',
-    aggression: 0.74, smashBias: 0.48, specialBias: 0.52, edgeGuard: 0.20, dodgeRate: 0.18, reactionMs: 175,
+    rank: '萌新小鸡', tier: 0, styleLabel: '一番星(苦手)', preferredFighter: 'hatsumi',
+    aggression: 0.48, smashBias: 0.26, specialBias: 0.38, edgeGuard: 0.0, dodgeRate: 0.04,
+    reactionMs: 350, attackCooldownMs: 720, idleChance: 0.32, whiffChance: 0.26,
     intro: '「作为一番星，游戏也绝不会示弱……不许放水哦！」',
   }),
   紫云清夏: Object.freeze({
-    rank: '街机达人', styleLabel: '空中连段型', preferredFighter: 'hamster',
-    aggression: 0.78, smashBias: 0.46, specialBias: 0.44, edgeGuard: 0.72, dodgeRate: 0.54, reactionMs: 95,
+    rank: '白金孤狼', tier: 3, styleLabel: '街机达人型', preferredFighter: 'hamster',
+    aggression: 0.78, smashBias: 0.48, specialBias: 0.44, edgeGuard: 0.56, dodgeRate: 0.48,
+    reactionMs: 130, attackCooldownMs: 215, idleChance: 0.03, whiffChance: 0.0,
     intro: '「Pっち，这局我赢了就请我喝奶茶吧♪」',
   }),
   有村麻央: Object.freeze({
-    rank: '格斗王子', styleLabel: '正统强攻型', preferredFighter: 'pinya',
-    aggression: 0.84, smashBias: 0.64, specialBias: 0.40, edgeGuard: 0.50, dodgeRate: 0.42, reactionMs: 105,
+    rank: '白金孤狼', tier: 3, styleLabel: '正统强攻型', preferredFighter: 'pinya',
+    aggression: 0.82, smashBias: 0.62, specialBias: 0.40, edgeGuard: 0.42, dodgeRate: 0.40,
+    reactionMs: 135, attackCooldownMs: 220, idleChance: 0.03, whiffChance: 0.0,
     intro: '「堂堂正正来一局吧，制作人！」',
   }),
   姬崎莉波: Object.freeze({
-    rank: '温柔守门员', styleLabel: '防守反击型', preferredFighter: 'hatsumi',
-    aggression: 0.50, smashBias: 0.36, specialBias: 0.48, edgeGuard: 0.42, dodgeRate: 0.60, reactionMs: 120,
+    rank: '热血幼狮', tier: 2, styleLabel: '温柔防反型', preferredFighter: 'hatsumi',
+    aggression: 0.54, smashBias: 0.34, specialBias: 0.46, edgeGuard: 0.20, dodgeRate: 0.38,
+    reactionMs: 190, attackCooldownMs: 360, idleChance: 0.12, whiffChance: 0.05,
     intro: '「手指不要按太用力哦？那么姐姐要出招啦～」',
   }),
   雨夜燕: Object.freeze({
-    rank: '决胜黑羽', styleLabel: '冷酷抓破绽型', preferredFighter: 'devil',
-    aggression: 0.82, smashBias: 0.58, specialBias: 0.46, edgeGuard: 0.68, dodgeRate: 0.52, reactionMs: 95,
+    rank: '白金孤狼', tier: 3, styleLabel: '冷酷抓破绽型', preferredFighter: 'devil',
+    aggression: 0.80, smashBias: 0.56, specialBias: 0.46, edgeGuard: 0.54, dodgeRate: 0.46,
+    reactionMs: 130, attackCooldownMs: 210, idleChance: 0.03, whiffChance: 0.0,
     intro: '「我绝不接受第二名。来吧，分出胜负。」',
   }),
 });
@@ -385,6 +398,8 @@ function createFighterState({ slot, fighterId, label, spawn, stocks }) {
     prevDodge: false,
     ai: {
       thinkTimer: 0,
+      attackCooldown: 0,
+      idleTimer: 0,
       desiredMove: 0,
       recovering: false,
       edgeGuarding: false,
@@ -433,6 +448,7 @@ export function createSmashMatch({
     fighters: [p1, p2],
     projectiles: [],
     particles: [],
+    fx: [],
     koRounds: [], // Compatible with CONSOLE_GAME rounds: { player, idol, result, detail }
     events: [],   // Frame events for audio/UI ('hit', 'smash', 'jump', 'proj', 'ko', 'dodge', 'armor')
   };
@@ -466,6 +482,11 @@ function startMove(fighter, moveId, match) {
     if (move.superArmor) match.events.push({ type: 'armor', slot: fighter.slot });
   }
   return true;
+}
+
+function spawnFx(match, kind, x, y, { scale = 1, duration = 0.24 } = {}) {
+  if (!Array.isArray(match.fx)) match.fx = [];
+  match.fx.push({ kind, x, y, age: 0, duration, scale });
 }
 
 function spawnBurst(match, x, y, color, count = 10, speed = 220) {
@@ -546,6 +567,14 @@ export function computeSmashAiInput(match, aiIndex = 1, dt = SMASH_WORLD.fixedDt
     return input;
   }
 
+  self.ai.attackCooldown = Math.max(0, (self.ai.attackCooldown || 0) - dt);
+  self.ai.idleTimer = Math.max(0, (self.ai.idleTimer || 0) - dt);
+
+  const tier = Number.isFinite(profile.tier) ? profile.tier : 2;
+  const attackCdBase = (Number(profile.attackCooldownMs) || (760 - tier * 130)) / 1000;
+  const idleChance = Number.isFinite(profile.idleChance) ? profile.idleChance : Math.max(0, 0.34 - tier * 0.08);
+  const whiffChance = Number.isFinite(profile.whiffChance) ? profile.whiffChance : Math.max(0, 0.26 - tier * 0.08);
+
   // 检查是否应该防身闪避（对手正在近距离出招或火球飞来）
   const dx = foe.x - self.x;
   const dy = foe.y - self.y;
@@ -554,19 +583,31 @@ export function computeSmashAiInput(match, aiIndex = 1, dt = SMASH_WORLD.fixedDt
     || match.projectiles.some((p) => p.owner !== self.slot && Math.hypot(p.x - self.x, p.y - (self.y - 32)) < 82);
 
   self.ai.thinkTimer -= dt;
-  if (self.ai.thinkTimer <= 0) {
+  const canThinkNow = self.ai.thinkTimer <= 0;
+  if (canThinkNow) {
     const jitter = 0.75 + Math.random() * 0.5;
-    self.ai.thinkTimer = Math.max(0.06, (profile.reactionMs / 1000) * jitter);
+    self.ai.thinkTimer = Math.max(0.06, ((Number(profile.reactionMs) || 180) / 1000) * jitter);
 
-    if (incomingThreat && self.dodgeCooldown <= 0 && Math.random() < profile.dodgeRate) {
+    if (incomingThreat && self.dodgeCooldown <= 0 && Math.random() < (Number(profile.dodgeRate) || 0)) {
       input.dodge = true;
       return input;
+    }
+
+    // 低段位会有明显发呆/犹豫窗口，给玩家留出舒适的连段与反击空间
+    if (idleChance > 0 && Math.random() < idleChance) {
+      self.ai.idleTimer = 0.22 + Math.random() * (0.28 + (2 - Math.min(2, tier)) * 0.14);
+      self.ai.desiredMove = 0;
+    } else {
+      const desiredRange = SMASH_FIGHTERS[self.fighterId].moves.special.projectile ? 175 : 68;
+      if (Math.abs(dx) > desiredRange) self.ai.desiredMove = dx > 0 ? 1 : -1;
+      else if (Math.abs(dx) < 34) self.ai.desiredMove = dx > 0 ? 1 : -1;
+      else self.ai.desiredMove = Math.random() < profile.aggression * 0.5 ? (dx > 0 ? 1 : -1) : 0;
     }
 
     // 莉莉娅等高封边人设：对手被打飞到场外并试图返场时，有条件地跳出封边补空中A
     const foeOffStage = foe.x < main.x - 10 || foe.x > main.x + main.w + 10;
     const foeNearEdge = foeOffStage && Math.abs(foe.x - center) < main.w * 0.68 && foe.y < main.y + 95;
-    if (foeNearEdge && self.jumpsLeft >= 1 && !self.upBUsed && Math.random() < profile.edgeGuard) {
+    if (foeNearEdge && self.jumpsLeft >= 1 && !self.upBUsed && Math.random() < (Number(profile.edgeGuard) || 0)) {
       self.ai.edgeGuarding = true;
     } else {
       self.ai.edgeGuarding = false;
@@ -580,71 +621,87 @@ export function computeSmashAiInput(match, aiIndex = 1, dt = SMASH_WORLD.fixedDt
     if (self.x < targetX - 10) input.right = true;
     else if (self.x > targetX + 10) input.left = true;
     if (self.onGround && Math.abs(self.x - targetX) < 110) input.jump = true;
-    if (!self.onGround && dist < 86) input.attack = true;
-    return input;
-  }
-
-  // 对手在场外但不封边时，稳守台边等对手回来蓄力打横向A
-  const foeFarOff = foe.x < main.x - 30 || foe.x > main.x + main.w + 30;
-  if (foeFarOff) {
-    const guardX = foe.x < main.x ? main.x + 56 : main.x + main.w - 56;
-    if (self.x < guardX - 18) input.right = true;
-    else if (self.x > guardX + 18) input.left = true;
-    if (dist < 130 && Math.random() < 0.08) {
-      input.special = true;
+    if (!self.onGround && dist < 86 && self.ai.attackCooldown <= 0) {
+      input.attack = true;
+      self.ai.attackCooldown = attackCdBase * 0.7;
     }
     return input;
   }
 
-  // 常规立回与进攻
-  const desiredRange = SMASH_FIGHTERS[self.fighterId].moves.special.projectile ? 175 : 68;
-  const trailingBoost = self.stocks < foe.stocks ? 0.14 : 0;
-  const aggr = Math.min(0.98, profile.aggression + trailingBoost);
-
-  if (Math.abs(dx) > desiredRange) {
-    if (dx > 0) input.right = true;
-    else input.left = true;
-  } else if (Math.abs(dx) < 36) {
-    // 太贴身时面向对手准备出招
-    if (dx > 0) input.right = true;
-    else input.left = true;
-  } else if (Math.random() < aggr * 0.4) {
-    if (dx > 0) input.right = true;
-    else input.left = true;
+  // 对手在场外但不封边时，高段位会守台边压制，低段位大多回中立等
+  const foeFarOff = foe.x < main.x - 30 || foe.x > main.x + main.w + 30;
+  if (foeFarOff) {
+    const guardX = tier >= 2
+      ? (foe.x < main.x ? main.x + 56 : main.x + main.w - 56)
+      : center;
+    if (self.x < guardX - 18) input.right = true;
+    else if (self.x > guardX + 18) input.left = true;
+    if (tier >= 2 && dist < 135 && self.ai.attackCooldown <= 0 && canThinkNow && Math.random() < 0.35) {
+      input.special = true;
+      self.ai.attackCooldown = attackCdBase * 1.1;
+    }
+    return input;
   }
 
-  // 垂直高度差：对手在浮空平台上时起跳追击
-  if (dy < -70 && self.onGround && Math.random() < 0.14) {
-    input.jump = true;
-  } else if (dy > 75 && self.onPlatform && Math.random() < 0.12) {
+  // 发呆窗口：低段位明显停顿（但不影响上面最高优先级的防自杀逻辑）
+  if (self.ai.idleTimer > 0) return input;
+
+  // 按思考周期更新的移动方向（避免低段位每帧机械黏人）
+  if (self.ai.desiredMove > 0) input.right = true;
+  else if (self.ai.desiredMove < 0) input.left = true;
+
+  // 垂直高度差：段位越高越会跳台追击与快落
+  if (canThinkNow) {
+    if (dy < -70 && self.onGround && Math.random() < (0.12 + tier * 0.12)) {
+      input.jump = true;
+    } else if (dy > 75 && self.onPlatform && Math.random() < (0.10 + tier * 0.10)) {
+      input.down = true;
+    }
+  }
+  if (tier >= 4 && !self.onGround && self.vy > 80 && dy > 20 && !offStage) {
     input.down = true;
   }
 
-  // 出招决策
-  if (self.state === 'idle' || self.state === 'run' || self.state === 'jump') {
-    const roll = Math.random();
+  // 出招决策：受段位攻速冷却 attackCooldown 严格节流，彻底拉开 0~5 档的手感差距！
+  if (self.ai.attackCooldown <= 0 && (self.state === 'idle' || self.state === 'run' || self.state === 'jump')) {
+    const trailingBoost = self.stocks < foe.stocks ? 0.12 : 0;
+    const aggr = Math.min(0.98, profile.aggression + trailingBoost);
+    const triggerCooldown = (mult = 1) => {
+      self.ai.attackCooldown = attackCdBase * mult * (0.75 + Math.random() * 0.5);
+    };
+
+    // 低段位偶尔会在距离稍远时提前挥空（露出破绽）
+    if (whiffChance > 0 && canThinkNow && dist >= 88 && dist < 145 && Math.abs(dy) < 55 && Math.random() < whiffChance) {
+      input.attack = true;
+      triggerCooldown(1.25);
+      return input;
+    }
+
     if (dist < 82 && Math.abs(dy) < 58) {
-      if (roll < 0.18 * aggr) {
+      if (canThinkNow || (tier >= 4 && Math.random() < 0.25)) {
         if (!self.onGround) {
           input.attack = true;
-        } else if (foe.damage >= 55 && Math.random() < profile.smashBias + 0.18) {
-          // 对手百分比高时，尤其咲季人设更喜欢直接横A轰飞
+          triggerCooldown(0.9);
+        } else if (foe.damage >= (tier >= 3 ? 55 : 85) && Math.random() < profile.smashBias + (tier >= 4 ? 0.16 : 0)) {
           if (dx >= 0) input.right = true; else input.left = true;
           input.attack = true;
-        } else if (Math.random() < profile.smashBias * 0.6) {
+          triggerCooldown(1.1);
+        } else if (Math.random() < profile.smashBias * 0.55) {
           if (dx >= 0) input.right = true; else input.left = true;
           input.attack = true;
+          triggerCooldown(1.05);
         } else {
           input.left = false;
           input.right = false;
           input.attack = true;
+          triggerCooldown(0.85);
         }
       }
-    } else if (dist >= 82 && dist < 290 && Math.abs(dy) < 62) {
-      if (roll < 0.045 * profile.specialBias * (1 + aggr * 0.5)) {
-        // 面向对手释放普通B（扔星星 / 暗影火球 / 霸体冲撞 / 仓鼠冲锋）
+    } else if (dist >= 82 && dist < 290 && Math.abs(dy) < 62 && canThinkNow) {
+      if (Math.random() < profile.specialBias * (0.45 + aggr * 0.55)) {
         if (dx >= 0) input.right = true; else input.left = true;
         input.special = true;
+        triggerCooldown(1.2);
       }
     }
   }
@@ -673,6 +730,7 @@ function applyHit(match, attacker, defender, move, hitX, hitY) {
     match.shakeTime = Math.max(match.shakeTime, 0.08);
     match.shakePower = Math.max(match.shakePower, 4);
     spawnBurst(match, hitX, hitY, '#ffcf54', 8, 160);
+    spawnFx(match, 'guard', hitX, hitY, { scale: 1.05, duration: 0.24 });
     match.events.push({ type: 'armor', slot: defender.slot });
     return true;
   }
@@ -695,8 +753,13 @@ function applyHit(match, attacker, defender, move, hitX, hitY) {
   match.shakePower = Math.max(match.shakePower, Math.min(14, kbSpeed / 65));
 
   const atkSpec = SMASH_FIGHTERS[attacker.fighterId];
-  spawnBurst(match, hitX, hitY, atkSpec.accent || '#ffbe2e', kbSpeed > 460 ? 18 : 11, kbSpeed > 460 ? 320 : 210);
-  match.events.push({ type: kbSpeed > 460 ? 'smash' : 'hit', slot: defender.slot, kb: kbSpeed });
+  const heavy = kbSpeed > 420;
+  spawnBurst(match, hitX, hitY, atkSpec.accent || '#ffbe2e', heavy ? 16 : 9, heavy ? 320 : 210);
+  spawnFx(match, heavy ? 'heavy' : 'light', hitX, hitY, {
+    scale: heavy ? 1.35 : 0.95,
+    duration: heavy ? 0.28 : 0.20,
+  });
+  match.events.push({ type: heavy ? 'smash' : 'hit', slot: defender.slot, kb: kbSpeed });
   return true;
 }
 
@@ -822,6 +885,7 @@ function updateFighter(match, fighter, foe, input, dt) {
       fighter.vx = (dirInput !== 0 ? dirInput : -fighter.facing) * 420;
       match.events.push({ type: 'dodge', slot: fighter.slot });
       spawnBurst(match, fighter.x, fighter.y - 26, '#ffffff', 6, 120);
+      spawnFx(match, 'guard', fighter.x, fighter.y - 30, { scale: 0.9, duration: 0.22 });
     } else if (specialPressed) {
       if (input.up && !fighter.upBUsed) {
         if (dirInput !== 0) fighter.facing = dirInput;
@@ -939,6 +1003,7 @@ function updateFighter(match, fighter, foe, input, dt) {
     const clampY = Math.max(20, Math.min(SMASH_WORLD.height - 20, fighter.y));
     spawnBurst(match, clampX, clampY, '#ff4f9a', 26, 420);
     spawnBurst(match, clampX, clampY, '#ffe047', 18, 300);
+    spawnFx(match, 'ko', clampX, clampY, { scale: 2.3, duration: 0.42 });
     match.events.push({ type: 'ko', slot: fighter.slot });
 
     // 记录一局（Stock）胜负，与 CONSOLE_GAME 的 rounds 结构完全兼容
@@ -980,6 +1045,13 @@ export function stepSmashMatch(match, playerInput = {}, dt = SMASH_WORLD.fixedDt
     p.vy *= 0.94;
     p.life -= dt;
     if (p.life <= 0) match.particles.splice(i, 1);
+  }
+  if (Array.isArray(match.fx)) {
+    const fxStep = match.hitstop > 0 ? dt * 0.45 : dt;
+    for (let i = match.fx.length - 1; i >= 0; i -= 1) {
+      match.fx[i].age += fxStep;
+      if (match.fx[i].age >= match.fx[i].duration) match.fx.splice(i, 1);
+    }
   }
 
   // 顿帧（Hitstop）：冻结角色与弹幕 0.05~0.1s，打击感立刻出来
@@ -1039,12 +1111,12 @@ const ANON_HANDLES = Object.freeze([
 ]);
 
 const TIER_ANON_PROFILES = Object.freeze([
-  Object.freeze({ aggression: 0.56, smashBias: 0.34, specialBias: 0.45, edgeGuard: 0.12, dodgeRate: 0.12, reactionMs: 195 }),
-  Object.freeze({ aggression: 0.65, smashBias: 0.40, specialBias: 0.48, edgeGuard: 0.24, dodgeRate: 0.22, reactionMs: 165 }),
-  Object.freeze({ aggression: 0.72, smashBias: 0.46, specialBias: 0.46, edgeGuard: 0.36, dodgeRate: 0.32, reactionMs: 140 }),
-  Object.freeze({ aggression: 0.78, smashBias: 0.52, specialBias: 0.46, edgeGuard: 0.52, dodgeRate: 0.44, reactionMs: 115 }),
-  Object.freeze({ aggression: 0.84, smashBias: 0.60, specialBias: 0.44, edgeGuard: 0.62, dodgeRate: 0.48, reactionMs: 100 }),
-  Object.freeze({ aggression: 0.86, smashBias: 0.54, specialBias: 0.48, edgeGuard: 0.82, dodgeRate: 0.64, reactionMs: 80 }),
+  Object.freeze({ tier: 0, aggression: 0.42, smashBias: 0.22, specialBias: 0.36, edgeGuard: 0.0, dodgeRate: 0.0, reactionMs: 365, attackCooldownMs: 760, idleChance: 0.35, whiffChance: 0.26 }),
+  Object.freeze({ tier: 1, aggression: 0.56, smashBias: 0.32, specialBias: 0.44, edgeGuard: 0.08, dodgeRate: 0.14, reactionMs: 260, attackCooldownMs: 500, idleChance: 0.20, whiffChance: 0.12 }),
+  Object.freeze({ tier: 2, aggression: 0.68, smashBias: 0.44, specialBias: 0.46, edgeGuard: 0.20, dodgeRate: 0.26, reactionMs: 195, attackCooldownMs: 340, idleChance: 0.10, whiffChance: 0.05 }),
+  Object.freeze({ tier: 3, aggression: 0.78, smashBias: 0.52, specialBias: 0.46, edgeGuard: 0.48, dodgeRate: 0.44, reactionMs: 135, attackCooldownMs: 220, idleChance: 0.03, whiffChance: 0.0 }),
+  Object.freeze({ tier: 4, aggression: 0.86, smashBias: 0.64, specialBias: 0.46, edgeGuard: 0.60, dodgeRate: 0.52, reactionMs: 105, attackCooldownMs: 155, idleChance: 0.0, whiffChance: 0.0 }),
+  Object.freeze({ tier: 5, aggression: 0.88, smashBias: 0.56, specialBias: 0.48, edgeGuard: 0.85, dodgeRate: 0.70, reactionMs: 75, attackCooldownMs: 105, idleChance: 0.0, whiffChance: 0.0 }),
 ]);
 
 export function smashRankForPoints(points = 0) {

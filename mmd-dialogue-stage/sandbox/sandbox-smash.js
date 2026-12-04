@@ -21,6 +21,8 @@ import {
 
 const CELL_W = 192;
 const CELL_H = 128;
+const FX_CELL = 160;
+const FX_ROW = Object.freeze({ light: 0, heavy: 1, ko: 2, guard: 3 });
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -83,6 +85,12 @@ function loadSpriteSheets(assetBase) {
     img.src = `${assetBase}${fighter.sprite}`;
     map.set(fighter.id, img);
   }
+  const fxImg = new Image();
+  fxImg.src = `${assetBase}fx.png`;
+  map.set('__fx', fxImg);
+  const bgImg = new Image();
+  bgImg.src = `${assetBase}bg-starlight.png`;
+  map.set('__bg', bgImg);
   return map;
 }
 
@@ -148,18 +156,38 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.translate(sx, sy);
   }
 
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  if (stage.theme === 'starlight') {
-    grad.addColorStop(0, '#0c1029');
-    grad.addColorStop(0.55, '#1f1645');
-    grad.addColorStop(1, '#3b1d5e');
+  const bgImg = sprites.get('__bg');
+  if (bgImg?.complete && bgImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    const scale = Math.max((W + 64) / bgImg.naturalWidth, (H + 40) / bgImg.naturalHeight);
+    const dw = bgImg.naturalWidth * scale;
+    const dh = bgImg.naturalHeight * scale;
+    const drift = Math.sin(match.time * 0.14) * 18;
+    ctx.drawImage(bgImg, (W - dw) / 2 + drift, (H - dh) / 2, dw, dh);
+    if (stage.theme !== 'starlight') {
+      const tint = ctx.createLinearGradient(0, 0, 0, H);
+      tint.addColorStop(0, 'rgba(38, 22, 72, 0.24)');
+      tint.addColorStop(0.65, 'rgba(130, 52, 118, 0.28)');
+      tint.addColorStop(1, 'rgba(214, 102, 134, 0.36)');
+      ctx.fillStyle = tint;
+      ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
+    ctx.restore();
   } else {
-    grad.addColorStop(0, '#1e3a6d');
-    grad.addColorStop(0.55, '#4c4688');
-    grad.addColorStop(1, '#b85a7c');
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    if (stage.theme === 'starlight') {
+      grad.addColorStop(0, '#0c1029');
+      grad.addColorStop(0.55, '#1f1645');
+      grad.addColorStop(1, '#3b1d5e');
+    } else {
+      grad.addColorStop(0, '#1e3a6d');
+      grad.addColorStop(0.55, '#4c4688');
+      grad.addColorStop(1, '#b85a7c');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
   }
-  ctx.fillStyle = grad;
-  ctx.fillRect(-20, -20, W + 40, H + 40);
 
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   for (let i = 0; i < 28; i += 1) {
@@ -338,6 +366,35 @@ function renderMatchFrame(ctx, match, sprites) {
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  // 打击 / 重击 / KO / 防御格挡像素特效帧动画
+  const fxSheet = sprites.get('__fx');
+  if (fxSheet?.complete && fxSheet.naturalWidth > 0 && Array.isArray(match.fx)) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const fx of match.fx) {
+      const row = FX_ROW[fx.kind] ?? 0;
+      const col = Math.min(3, Math.floor((fx.age / Math.max(0.01, fx.duration)) * 4));
+      const size = Math.round(118 * (fx.scale || 1));
+      ctx.save();
+      if (fx.kind === 'light' || fx.kind === 'ko' || fx.kind === 'guard') {
+        ctx.globalCompositeOperation = 'lighter';
+      }
+      ctx.drawImage(
+        fxSheet,
+        col * FX_CELL,
+        row * FX_CELL,
+        FX_CELL,
+        FX_CELL,
+        fx.x - size / 2,
+        fx.y - size / 2,
+        size,
+        size,
+      );
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   if (match.koFlash > 0) {
