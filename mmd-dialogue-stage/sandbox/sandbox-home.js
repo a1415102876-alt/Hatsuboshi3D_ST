@@ -192,6 +192,17 @@ const localBridge = createLocalChatBridge({
     state = writeSandboxSave({ ...state, chatHistory: history });
   },
 });
+function buildStUserSummary(prompt, label = '') {
+  const day = Math.max(1, Number(state?.day) || 1);
+  const place = getSandboxLocation(state?.currentLocationId || 'idol_classroom')?.label || '学园';
+  const slot = slotRunActive() ? slotAt(slotDayNow().slotIndex).label : formatTimeLabel(state?.time?.clockMinutes || 0);
+  const spoken = playerLineFrom(prompt);
+  if (spoken) return `【第${day}日 · ${slot} · ${place}】制作人：${spoken}`;
+  const cleanLabel = String(label || '').trim();
+  if (cleanLabel) return `【第${day}日 · ${slot} · ${place}】${cleanLabel}（担当：${state?.idolId || '藤田琴音'}）`;
+  return `【第${day}日 · ${slot} · ${place}】继续推进与${state?.idolId || '藤田琴音'}的互动`;
+}
+
 const bridge = {
   requestContext: (...args) => localBridge.requestContext(...args),
   historyFor: (idolName) => localBridge.historyFor(idolName),
@@ -199,8 +210,14 @@ const bridge = {
   dispose: () => localBridge.dispose(),
   async send(prompt, options) {
     const payload = await aiQueue.run(
-      () => (stBridge ? stBridge.sendPrimaryPrompt(prompt, options) : localBridge.send(prompt, options)),
-      { foreground: true, label: '对话' },
+      () => (stBridge
+        ? stBridge.sendPrimaryPrompt(prompt, {
+            ...options,
+            userSummary: options?.userSummary || buildStUserSummary(prompt, options?.label || '剧情互动'),
+            system: options?.systemPrompt || options?.system || '',
+          })
+        : localBridge.send(prompt, options)),
+      { foreground: true, label: options?.label || '对话' },
     );
     const raw = payload?.rawText || payload?.text || '';
     const idolHere = idolVisible(state?.idolOrder, state?.currentLocationId);
@@ -475,15 +492,28 @@ async function dispatchIdolToCurrentLocation({ idolId } = {}) {
   state = writeSandboxSave(draft);
   render();
   try {
-    const raw = await requestSandboxCompletionForeground(buildSandboxContactPrompt({
-      idolId: canonicalId,
-      requestId,
-      destinationLocationId: location.id,
-      destinationLabel: location.label,
-      context: buildSandboxAiContext(state, { locationLabel: location.label, soloAction: !idolVisible(state.idolOrder, state.currentLocationId) }),
-    }));
-    const parsed = extractSceneCastPatch(raw);
-    if (!parsed.ok) throw new Error('AI 没有返回可确认的联络结果。');
+    let parsed = null;
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const raw = await requestSandboxCompletionForeground(buildSandboxContactPrompt({
+          idolId: canonicalId,
+          requestId,
+          destinationLocationId: location.id,
+          destinationLabel: location.label,
+          context: buildSandboxAiContext(state, { locationLabel: location.label, soloAction: !idolVisible(state.idolOrder, state.currentLocationId) }),
+        }));
+        const nextParsed = extractSceneCastPatch(raw);
+        if (!nextParsed.ok) throw new Error('AI 没有返回可确认的联络结果。');
+        parsed = nextParsed;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt === 0 && (shouldAutoRetry(error, attempt) || /联络结果/.test(String(error?.message || '')))) continue;
+        throw error;
+      }
+    }
+    if (!parsed) throw lastError || new Error('AI 没有返回可确认的联络结果。');
     const result = applySceneCastPatch(state, parsed.patch);
     const request = result.state.contactRequests.find((item) => item.id === requestId);
     if (!request || !['accepted', 'delayed', 'rejected'].includes(request.status)) {
@@ -840,39 +870,50 @@ async function ensureDailyBundle({ forceStories = false } = {}) {
       return;
     }
 
+    hideRetryBar('daily_bundle');
     let bundle = null;
     let errorMsg = '';
-    try {
-      const prompt = buildDailyBundlePrompt({
-        state,
-        includeMemory: false,
-        includeMissedFarewell: false,
-        includeStories: requestStories,
-        includeCommissions: needCommissions,
-        restDayLine: restDayPromptLine(state),
-      });
-      const reply = await requestSandboxCompletion(prompt, {
-        label: '每日规划',
-        system: '你是初星学园沙盒的每日规划器。严格按要求只输出一个 JSON 对象，不要解释。',
-        maxTokens: 2600,
-      });
-      if (state.day !== day) return;
-      bundle = parseDailyBundle(reply, {
-        day,
-        now: state.time.clockMinutes,
-        producedIdolId: idolName,
-        fame,
-        includeMemory: false,
-        includeMissedFarewell: false,
-        includeStories: requestStories,
-        includeCommissions: needCommissions,
-      });
-      if (requestStories && !bundle.storyGuide?.stories?.length) {
-        errorMsg = 'AI 回复里没有能用的故事指导（格式不对或地点、时段不合规）';
+    const prompt = buildDailyBundlePrompt({
+      state,
+      includeMemory: false,
+      includeMissedFarewell: false,
+      includeStories: requestStories,
+      includeCommissions: needCommissions,
+      restDayLine: restDayPromptLine(state),
+    });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const reply = await requestSandboxCompletion(prompt, {
+          label: '每日规划',
+          system: '你是初星学园沙盒的每日规划器。严格按要求只输出一个 JSON 对象，不要解释。',
+          maxTokens: 2600,
+        });
+        if (state.day !== day) return;
+        const parsed = parseDailyBundle(reply, {
+          day,
+          now: state.time.clockMinutes,
+          producedIdolId: idolName,
+          fame,
+          includeMemory: false,
+          includeMissedFarewell: false,
+          includeStories: requestStories,
+          includeCommissions: needCommissions,
+        });
+        if (!parsed.ok || (requestStories && !parsed.storyGuide?.stories?.length)) {
+          throw new Error('AI 回复里没有能用的故事指导（格式不对或地点、时段不合规）');
+        }
+        bundle = parsed;
+        errorMsg = '';
+        break;
+      } catch (error) {
+        errorMsg = describeGenerationFailure(error) || String(error?.message || error);
+        console.info('[sandbox] 每日合并规划失败', error);
+        if (attempt === 0 && (shouldAutoRetry(error, attempt) || /JSON|故事指导|格式/i.test(String(error?.message || '')))) {
+          app.setChatStatus('每日规划没写成，自动重试一次…', 'busy');
+          continue;
+        }
+        break;
       }
-    } catch (error) {
-      errorMsg = String(error?.message || error);
-      console.info('[sandbox] 每日合并规划失败，委托改用静态池', error);
     }
     if (state.day !== day) return;
 
@@ -894,6 +935,14 @@ async function ensureDailyBundle({ forceStories = false } = {}) {
         app.setChatStatus(`小手机上有 ${board.items.length} 件今天的事，看看 Hatsuboshi Today 和初星圈。`);
       } else if (!guide.stories.length) {
         setSideStoryStatus(day, { state: 'failed', message: errorMsg || '今天没有故事指导' });
+        const retryMsg = `每日规划没写成：${errorMsg || '今天没有故事指导'}`;
+        app.setChatStatus(retryMsg, 'error');
+        showRetryBar({
+          scope: 'daily_bundle',
+          message: retryMsg,
+          retry: () => { void ensureDailyBundle({ forceStories: true }); },
+          locationId: state.currentLocationId,
+        });
       } else {
         setSideStoryStatus(day, { state: 'empty', message: '故事指导里的小事都已经过了时段，或者都和担当有关' });
       }
@@ -1586,7 +1635,15 @@ async function requestSceneBeat(prompt, {
       const options = { system };
       if (Number(maxTokens) > 0) options.maxTokens = Number(maxTokens);
       if (label) options.label = label;
-      const reply = await requestSandboxCompletionForeground(prompt, options);
+      const reply = stBridge
+        ? (await aiQueue.run(
+            () => stBridge.sendPrimaryPrompt(prompt, {
+              system,
+              userSummary: buildStUserSummary(prompt, label || '场景演出'),
+            }),
+            { foreground: true, label: label || '演出' },
+          ))?.rawText || ''
+        : await requestSandboxCompletionForeground(prompt, options);
       const extracted = typeof extract === 'function' ? extract(reply) : null;
       const rawScript = extracted && typeof extracted === 'object' && 'script' in extracted ? extracted.script : reply;
       const normalized = normalizeChatReply(rawScript, { preserveBackground: true, preserveStaging: true });
@@ -2197,7 +2254,8 @@ async function wearShopOutfit(id) {
     app.setChatStatus(`${producedShortLabel()}之后会穿着「${result.item.name}」出现${trustNote}。${present ? '' : '（她不在身边，下次见面就能看到）'}`);
     if (present && app.elements.script?.value) {
       app.compile({ silent: true });
-      app.preloadPromise?.then((ready) => (ready ? app.goTo(Math.max(0, app.state.current), { autoplay: false }) : undefined)).catch(() => {});
+      const preload = app.preloadPromise;
+      preload?.then((ready) => (ready && app.preloadPromise === preload ? app.goTo(Math.max(0, app.state.current), { autoplay: false }) : undefined)).catch(() => {});
     }
     render();
     renderShopPanel();
@@ -4384,86 +4442,120 @@ async function beginNextDay(endingState, extraMinutes = 0) {
   const guideDay = state.day;
   const fame = Number(state.wallet?.fame) || 0;
   const idolName = state.idolId;
-  setSideStoryStatus(guideDay, { state: 'waiting' });
-  dayMemoryRequest = requestSandboxCompletion(buildDailyBundlePrompt({
-    state,
-    endingState,
-    includeMemory: true,
-    includeMissedFarewell: needMissedFarewell,
-    includeStories: true,
-    includeCommissions: true,
-    restDayLine: restDayPromptLine(state),
-  }), {
-    label: '跨日规划',
-    system: '你是初星学园沙盒的跨日汇总与规划器。严格按要求只输出一个 JSON 对象，不要解释。',
-    maxTokens: 3200,
-  }).then((raw) => {
-    const bundle = parseDailyBundle(raw, {
-      day: guideDay,
-      now: state.time.clockMinutes,
-      producedIdolId: idolName,
-      fame,
+  const runCrossDayBundle = (isManualRetry = false) => {
+    hideRetryBar('cross_day');
+    setSideStoryStatus(guideDay, { state: 'waiting' });
+    const bundlePrompt = buildDailyBundlePrompt({
+      state,
+      endingState,
       includeMemory: true,
-      includeMissedFarewell: needMissedFarewell,
+      includeMissedFarewell: needMissedFarewell && !isManualRetry,
       includeStories: true,
       includeCommissions: true,
-      fallbackMemory: fallback,
-      fallbackFarewell,
+      restDayLine: restDayPromptLine(state),
     });
-    const memory = bundle.memory || fallback;
-    const guide = bundle.storyGuide || emptyStoryGuide(guideDay);
-    const board = bundle.sideStories || planSideStoryBoard(guide, { day: guideDay, now: state.time.clockMinutes, producedIdolId: idolName });
-    const commissions = bundle.commissions || commissionBoardFromPool({ day: guideDay, idolName, fame });
-    let nextState = {
-      ...state,
-      dayMemories: withDayMemory(state.dayMemories, endingDay, memory),
-      storyGuide: guide,
-      sideStories: board,
-      commissions,
-      flags: { ...state.flags, sideStoryPlannedDay: guideDay },
-    };
-    if (needMissedFarewell) {
-      const msg = bundle.missedFarewell || fallbackFarewell;
-      nextState = markFarewell(nextState, endingDay, msg);
-      state = writeSandboxSave(nextState);
-      pushLineMessage(msg);
-    } else {
-      state = writeSandboxSave(nextState);
-    }
-    if (board.items.length) {
-      setSideStoryStatus(guideDay, { state: 'ready', count: board.items.length, clues: bundle.cluesApplied ? 'ai' : 'template' });
-    } else if (!guide.stories.length) {
-      setSideStoryStatus(guideDay, { state: 'failed', message: '故事指导这次没有写成' });
-    } else {
-      setSideStoryStatus(guideDay, { state: 'empty', message: '故事指导里的小事都已经过了时段，或者都和担当有关' });
-    }
-    render();
-    app.setChatStatus(`第 ${endingDay} 日的记忆已记下。第 ${guideDay} 日安排了 ${guide.stories.length} 件偶像之间的故事。${restDayNote(guideDay)}`);
-  }).catch((error) => {
-    let nextState = {
-      ...state,
-      dayMemories: withDayMemory(state.dayMemories, endingDay, fallback),
-      storyGuide: emptyStoryGuide(guideDay),
-      commissions: commissionBoardFromPool({ day: guideDay, idolName, fame }),
-      flags: { ...state.flags, sideStoryPlannedDay: guideDay },
-    };
-    if (needMissedFarewell) {
-      nextState = markFarewell(nextState, endingDay, fallbackFarewell);
-      state = writeSandboxSave(nextState);
-      pushLineMessage(fallbackFarewell);
-    } else {
-      state = writeSandboxSave(nextState);
-    }
-    setSideStoryStatus(guideDay, { state: 'failed', message: String(error?.message || error) });
-    render();
-    app.setChatStatus(`已经进入第 ${state.day} 日。跨日规划这次没有写成：${String(error?.message || error)}${restDayNote(state.day) ? ` ${restDayNote(state.day)}` : ''}`);
-  }).finally(() => {
-    dayMemoryRequest = null;
-    greetingWaitsForMemory = 0;
-    // 跨日汇总落盘后再串行触发早安问候，绝不和后台请求同时发送。
-    prepareGreeting();
-    void ensureDailyEvent();
-  });
+    dayMemoryRequest = (async () => {
+      let bundle = null;
+      let lastError = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const raw = await requestSandboxCompletion(bundlePrompt, {
+            label: '跨日规划',
+            system: '你是初星学园沙盒的跨日汇总与规划器。严格按要求只输出一个 JSON 对象，不要解释。',
+            maxTokens: 3200,
+          });
+          const parsed = parseDailyBundle(raw, {
+            day: guideDay,
+            now: state.time.clockMinutes,
+            producedIdolId: idolName,
+            fame,
+            includeMemory: true,
+            includeMissedFarewell: needMissedFarewell && !isManualRetry,
+            includeStories: true,
+            includeCommissions: true,
+            fallbackMemory: fallback,
+            fallbackFarewell,
+          });
+          if (!parsed.ok) throw new Error('跨日规划回复不是有效的 JSON 格式。');
+          bundle = parsed;
+          break;
+        } catch (error) {
+          lastError = error;
+          if (attempt === 0 && (shouldAutoRetry(error, attempt) || /JSON/i.test(String(error?.message || '')))) {
+            app.setChatStatus('跨日规划没写成，自动重试一次…', 'busy');
+            continue;
+          }
+          throw error;
+        }
+      }
+      if (!bundle) throw lastError || new Error('跨日规划没有返回内容');
+      const memory = bundle.memory || fallback;
+      const guide = bundle.storyGuide || emptyStoryGuide(guideDay);
+      const board = bundle.sideStories || planSideStoryBoard(guide, { day: guideDay, now: state.time.clockMinutes, producedIdolId: idolName });
+      const commissions = bundle.commissions || commissionBoardFromPool({ day: guideDay, idolName, fame });
+      let nextState = {
+        ...state,
+        dayMemories: withDayMemory(state.dayMemories, endingDay, memory),
+        storyGuide: guide,
+        sideStories: board,
+        commissions,
+        flags: { ...state.flags, sideStoryPlannedDay: guideDay },
+      };
+      if (needMissedFarewell && !isManualRetry) {
+        const msg = bundle.missedFarewell || fallbackFarewell;
+        nextState = markFarewell(nextState, endingDay, msg);
+        state = writeSandboxSave(nextState);
+        pushLineMessage(msg);
+      } else {
+        state = writeSandboxSave(nextState);
+      }
+      if (board.items.length) {
+        setSideStoryStatus(guideDay, { state: 'ready', count: board.items.length, clues: bundle.cluesApplied ? 'ai' : 'template' });
+      } else if (!guide.stories.length) {
+        setSideStoryStatus(guideDay, { state: 'failed', message: '故事指导这次没有写成' });
+      } else {
+        setSideStoryStatus(guideDay, { state: 'empty', message: '故事指导里的小事都已经过了时段，或者都和担当有关' });
+      }
+      render();
+      app.setChatStatus(`第 ${endingDay} 日的记忆已记下。第 ${guideDay} 日安排了 ${guide.stories.length} 件偶像之间的故事。${restDayNote(guideDay)}`);
+    })().catch((error) => {
+      const errText = describeGenerationFailure(error) || String(error?.message || error);
+      let nextState = {
+        ...state,
+        dayMemories: withDayMemory(state.dayMemories, endingDay, fallback),
+        storyGuide: emptyStoryGuide(guideDay),
+        commissions: commissionBoardFromPool({ day: guideDay, idolName, fame }),
+        flags: { ...state.flags, sideStoryPlannedDay: guideDay },
+      };
+      if (needMissedFarewell && !isManualRetry) {
+        nextState = markFarewell(nextState, endingDay, fallbackFarewell);
+        state = writeSandboxSave(nextState);
+        pushLineMessage(fallbackFarewell);
+      } else {
+        state = writeSandboxSave(nextState);
+      }
+      setSideStoryStatus(guideDay, { state: 'failed', message: errText });
+      render();
+      const message = `跨日规划没写成：${errText}`;
+      app.setChatStatus(`已经进入第 ${state.day} 日。${message}${restDayNote(state.day) ? ` ${restDayNote(state.day)}` : ''}`, 'error');
+      showRetryBar({
+        scope: 'cross_day',
+        message,
+        retry: () => { void runCrossDayBundle(true); },
+        locationId: state.currentLocationId,
+      });
+    }).finally(() => {
+      dayMemoryRequest = null;
+      greetingWaitsForMemory = 0;
+      // 跨日汇总落盘后再串行触发早安问候，绝不和后台请求同时发送。
+      if (!isManualRetry) {
+        prepareGreeting();
+        void ensureDailyEvent();
+      }
+    });
+    return dayMemoryRequest;
+  };
+  runCrossDayBundle(false);
   return result;
 }
 
@@ -5349,13 +5441,30 @@ async function playIdolExit() {
 
 function waitUntilPlaybackSettles() {
   return new Promise((resolve) => {
-    const start = Date.now();
+    let phaseStart = Date.now();
     let sawPlaying = false;
+    const preload = app.preloadPromise;
+    let preloadDone = !preload;
+    let preloadReady = !preload;
+    if (preload) {
+      preload.then((ready) => {
+        preloadDone = true;
+        preloadReady = Boolean(ready);
+        phaseStart = Date.now();
+      }).catch(() => {
+        preloadDone = true;
+        preloadReady = false;
+      });
+    }
     const tick = () => {
-      if (app.state.playing) sawPlaying = true;
-      const elapsed = Date.now() - start;
+      if (app.state.playing && !sawPlaying) {
+        sawPlaying = true;
+        phaseStart = Date.now();
+      }
       if (sawPlaying && !app.state.playing) return resolve();
-      if (elapsed > 90000) return resolve();
+      if (preloadDone && !preloadReady && !app.resourceLoadingActive) return resolve();
+      const elapsed = Date.now() - phaseStart;
+      if (!app.resourceLoadingActive && elapsed > 90000) return resolve();
       setTimeout(tick, 200);
     };
     setTimeout(tick, 200);
@@ -6061,14 +6170,21 @@ async function playProduceOpening() {
     if (!normalized?.ok) throw new Error(normalized?.error || '第一话没有写成可播放的 Beat。');
     state = writeSandboxSave(markProduceOpeningSeen(state));
     syncInlineChat();
+    const previousAuto = app.elements.auto?.checked;
+    if (app.elements.auto) app.elements.auto.checked = true;
     app.chatState.active = true;
     app.chatState.introPending = false;
     app.chatState.idolKey = producedChatKey();
     app.elements.script.value = normalized.script;
     showPanel('home');
+    document.querySelector('.sandbox-story-chrome')?.classList.add('is-visible');
     applyStageCamera('story');
     app.compile();
-    await waitUntilPlaybackSettles();
+    try {
+      await waitUntilPlaybackSettles();
+    } finally {
+      if (app.elements.auto) app.elements.auto.checked = previousAuto !== false;
+    }
     played = true;
   } catch (error) {
     const message = `第一话没写成：${describeGenerationFailure(error)}`;
@@ -6125,17 +6241,41 @@ field('sandboxAiPlanBtn')?.addEventListener('click', async () => {
     if (status) status.textContent = '先写下你想安排的时间段。';
     return;
   }
+  hideRetryBar('plan');
   button.disabled = true;
   if (status) status.textContent = '正在让 AI 整理安排…';
   try {
-    const normalized = normalizeSandboxPlanReply(await requestSandboxCompletionForeground(buildSandboxPlanPrompt(state, input.value)));
-    if (!normalized.ok) throw new Error(normalized.errors?.[0]?.message || 'AI 计划无法解析');
+    let normalized = null;
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = normalizeSandboxPlanReply(await requestSandboxCompletionForeground(buildSandboxPlanPrompt(state, input.value)));
+        if (!res.ok) throw new Error(res.errors?.[0]?.message || 'AI 计划无法解析');
+        normalized = res;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt === 0 && (shouldAutoRetry(error, attempt) || /无法解析/.test(String(error?.message || '')))) {
+          if (status) status.textContent = 'AI 整理安排失败，正在自动重试一次…';
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!normalized) throw lastError || new Error('AI 计划无法解析');
     const validation = validateLongPlan(normalized.plan, state);
     pendingLongPlan = validation.ok ? normalized.plan : null;
     field('sandboxCommitPlanBtn').disabled = !validation.ok;
     if (status) status.textContent = validation.ok ? describePlanPreview(validation.preview) : (validation.errors?.[0]?.message || 'AI 计划无法执行。');
   } catch (error) {
-    if (status) status.textContent = `AI 暂不可用，已保留手动预览：${String(error?.message || error)}`;
+    const errText = describeGenerationFailure(error) || String(error?.message || error);
+    if (status) status.textContent = `AI 暂不可用，已保留手动预览：${errText}`;
+    showRetryBar({
+      scope: 'plan',
+      message: `AI 整理安排失败：${errText}`,
+      retry: () => { field('sandboxAiPlanBtn')?.click(); },
+      locationId: state.currentLocationId,
+    });
   } finally {
     button.disabled = false;
   }
@@ -6405,10 +6545,20 @@ const sandboxPhone = mountSandboxPhone({
         const messages = buildPhoneLineMessages({ idol, history });
         const sys = messages[0]?.content || '';
         const convo = messages.slice(1).map((m) => `${m.role === 'assistant' ? idol : '制作人'}：${m.content}`).join('\n');
-        const raw = await stBridge.sendQuietPrompt(`${convo}\n请以${idol}的口吻直接回复制作人最后一条 LINE 消息（只输出回复正文）。`, { system: sys });
-        const reply = cleanPhoneReply(raw);
-        if (!reply) throw new Error('没有收到回复。');
-        return reply;
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const raw = await stBridge.sendQuietPrompt(`${convo}\n请以${idol}的口吻直接回复制作人最后一条 LINE 消息（只输出回复正文）。`, { system: sys });
+            const reply = cleanPhoneReply(raw);
+            if (!reply) throw new Error('没有收到回复。');
+            return reply;
+          } catch (error) {
+            lastError = error;
+            if (attempt === 0 && (shouldAutoRetry(error, attempt) || /没有收到回复/.test(String(error?.message || '')))) continue;
+            throw error;
+          }
+        }
+        throw lastError || new Error('没有收到回复。');
       }
     : null,
 });
@@ -6727,7 +6877,8 @@ function importSavePayload(input) {
   app.elements.script.value = reopened.script;
   document.querySelector('.sandbox-story-chrome')?.classList.add('is-visible');
   app.compile();
-  app.preloadPromise?.then((ready) => (ready ? app.goTo(0, { autoplay: false }) : undefined)).catch(() => {});
+  const reopenPreload = app.preloadPromise;
+  reopenPreload?.then((ready) => (ready && app.preloadPromise === reopenPreload ? app.goTo(0, { autoplay: false }) : undefined)).catch(() => {});
   const pendingOptions = state.commissions?.pending?.options;
   rememberSuggestedActions(pendingOptions?.length === 4 ? pendingOptions : state.suggestedActions);
   showPanel('home');
@@ -6879,8 +7030,9 @@ if (opening.order.mode !== savedOrder.mode || opening.order.locationId !== saved
 }
 app.elements.script.value = opening.script;
 app.compile();
-app.preloadPromise?.then((ready) => {
-  if (ready) return app.goTo(0, { autoplay: false });
+const initialPreload = app.preloadPromise;
+initialPreload?.then((ready) => {
+  if (ready && app.preloadPromise === initialPreload) return app.goTo(0, { autoplay: false });
   return undefined;
 }).catch(() => {});
 render();

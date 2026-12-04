@@ -84,6 +84,25 @@ export function createSandboxStBridge({
       return;
     }
 
+    if (data.type === 'sandboxStoryReply') {
+      const reqId = String(data.requestId || '');
+      const entry = pendingPrimary.get(reqId);
+      if (!entry) return;
+      pendingPrimary.delete(reqId);
+      clearTimeout(entry.timer);
+      if (data.ok === false) {
+        entry.reject(new Error(String(data.error || 'SillyTavern 伪同层生成失败')));
+      } else {
+        const rawText = String(data.rawText || data.text || '').trim();
+        entry.resolve({
+          text: rawText,
+          rawText,
+          messageId: data.messageId,
+        });
+      }
+      return;
+    }
+
     if (data.type === 'aiReplyCommitted') {
       const reqId = String(data.requestId || '');
       const entry = pendingPrimary.get(reqId);
@@ -139,10 +158,9 @@ export function createSandboxStBridge({
     return saveScope;
   }
 
-  async function sendPrimaryPrompt(prompt, { timeoutMs = 10 * 60 * 1000 } = {}) {
+  async function sendPrimaryPrompt(prompt, { userSummary = '', system = '', timeoutMs = 10 * 60 * 1000 } = {}) {
     const scope = await ensureSaveScope();
-    const requestId = nextId('sbx-pri');
-    const channelLeaseId = nextId('sbx-lease');
+    const requestId = nextId('sbx-story');
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pendingPrimary.delete(requestId);
@@ -151,12 +169,11 @@ export function createSandboxStBridge({
       pendingPrimary.set(requestId, { resolve, reject, timer });
       try {
         post({
-          type: 'sendPrompt',
+          type: 'sandboxStoryPrompt',
           requestId,
-          channelLeaseId,
           saveScope: scope,
-          ownerKind: 'sandbox_v2',
-          generationMode: 'shujuku_same_layer',
+          userSummary: String(userSummary || '').trim(),
+          system: String(system || '').trim(),
           prompt: String(prompt || ''),
         });
       } catch (error) {

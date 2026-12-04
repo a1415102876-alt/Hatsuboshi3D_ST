@@ -12,7 +12,7 @@ test('isSillyTavernHost only activates when ?host=st and embedded in parent wind
   assert.equal(isSillyTavernHost('?host=st', win, win), false);
 });
 
-test('createSandboxStBridge routes primary prompts to shujuku_same_layer and quiet prompts to sandboxQuietPrompt', async () => {
+test('createSandboxStBridge routes primary prompts to sandboxStoryPrompt and quiet prompts to sandboxQuietPrompt', async () => {
   const listeners = new Set();
   const posted = [];
   const listenWindow = {
@@ -33,13 +33,15 @@ test('createSandboxStBridge routes primary prompts to shujuku_same_layer and qui
           saveScope: 'chat-scope-42',
           state: { day: 3, idolId: '十王星南' },
         });
-      } else if (payload.type === 'sendPrompt') {
+      } else if (payload.type === 'sandboxStoryPrompt') {
         emitFromHost({
           source: 'hatsuboshi-produce-host',
-          type: 'aiReplyCommitted',
+          type: 'sandboxStoryReply',
           requestId: payload.requestId,
+          ok: true,
           text: '<beat speaker="十王星南"><display lang="zh">早上好，前辈。</display></beat>',
           rawText: '<beat speaker="十王星南"><display lang="zh">早上好，前辈。</display></beat>',
+          messageId: 4,
         });
       } else if (payload.type === 'sandboxQuietPrompt') {
         emitFromHost({
@@ -65,10 +67,14 @@ test('createSandboxStBridge routes primary prompts to shujuku_same_layer and qui
   assert.equal(bridge.saveScope, 'chat-scope-42');
   assert.deepEqual(remoteReceived, { state: { day: 3, idolId: '十王星南' }, scope: 'chat-scope-42' });
 
-  const primary = await bridge.sendPrimaryPrompt('hello');
-  assert.match(primary.rawText, /十王星南/);
-  const sentPrimary = posted.find((p) => p.type === 'sendPrompt');
-  assert.equal(sentPrimary.generationMode, 'shujuku_same_layer');
+  const primary = await bridge.sendPrimaryPrompt('director prompt', {
+    userSummary: '【第3日 · 上午 · 舞蹈室】Da训练',
+    system: 'beat only',
+  });
+  assert.match(primary.rawText, /<beat speaker="十王星南">/);
+  assert.equal(primary.messageId, 4);
+  const sentPrimary = posted.find((p) => p.type === 'sandboxStoryPrompt');
+  assert.equal(sentPrimary.userSummary, '【第3日 · 上午 · 舞蹈室】Da训练');
   assert.equal(sentPrimary.saveScope, 'chat-scope-42');
 
   const quiet = await bridge.sendQuietPrompt('plan json', { system: 'json only' });
