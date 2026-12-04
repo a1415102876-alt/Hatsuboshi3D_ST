@@ -123,3 +123,74 @@ test('2-stock KO ends match and integrates cleanly with sandbox applyGameResult'
   assert.equal(settled.game.result, 'win');
   assert.equal(settled.game.score, '2:0');
 });
+
+import {
+  SMASH_RANK_TIERS,
+  buildSmashPromptContext,
+  normalizeSmashProfile,
+  recordSmashMatch,
+  rollRankedOpponent,
+  smashRankForPoints,
+} from '../sandbox/sandbox-smash-engine.js';
+import { buildSandboxAiContext } from '../sandbox/sandbox-affinity.js';
+import { buildPhoneLineMessages } from '../sandbox/sandbox-phone.js';
+
+test('ranked ladder promotes step-by-step and matches tier idols or online players', () => {
+  assert.equal(SMASH_RANK_TIERS.length, 6);
+  let profile = normalizeSmashProfile();
+  assert.equal(smashRankForPoints(profile.points).name, '萌新小鸡');
+
+  // Win 2 ranked matches -> promotes to 黄金仓鼠 (>= 100 RP)
+  const r1 = recordSmashMatch(profile, { day: 1, mode: 'ranked', opponentName: '初星夜猫子#101', result: 'win', score: '2:0' });
+  const r2 = recordSmashMatch(r1.profile, { day: 1, mode: 'ranked', opponentId: '仓本千奈', opponentName: '仓本千奈', opponentRank: '萌新小鸡', matchedIdol: true, result: 'win', score: '2:1' });
+  assert.equal(r2.promoted, true);
+  assert.equal(r2.rankAfter.name, '黄金仓鼠');
+  assert.ok(r2.profile.points >= 100);
+
+  // At 大象段位 (700 RP), idol match picks 花海咲季
+  const sakiMatch = rollRankedOpponent({ points: 720 }, { rng: () => 0.1 });
+  assert.equal(sakiMatch.matchedIdol, true);
+  assert.equal(sakiMatch.opponentId, '花海咲季');
+
+  // Anonymous online match when rng >= idolMatchChance
+  const anonMatch = rollRankedOpponent({ points: 720 }, { rng: () => 0.9 });
+  assert.equal(anonMatch.matchedIdol, false);
+  assert.equal(anonMatch.opponentRank, '大象段位');
+});
+
+test('smash match history is injected into both next-day AI context and phone LINE messages', () => {
+  let profile = normalizeSmashProfile({ points: 680 });
+  const promo = recordSmashMatch(profile, {
+    day: 2,
+    mode: 'ranked',
+    opponentId: '花海咲季',
+    opponentName: '花海咲季',
+    opponentRank: '大象段位',
+    matchedIdol: true,
+    result: 'win',
+    score: '2:1',
+  });
+  const friend = recordSmashMatch(promo.profile, {
+    day: 2,
+    mode: 'friend',
+    opponentId: '藤田琴音',
+    opponentName: '藤田琴音',
+    opponentRank: '黄金仓鼠',
+    matchedIdol: true,
+    result: 'lose',
+    score: '1:2',
+  });
+
+  const nextDayState = createSandboxState({ idolId: '藤田琴音', day: 3 });
+  nextDayState.smash = friend.profile;
+  const aiCtx = buildSandboxAiContext(nextDayState, { locationLabel: '家·教室' });
+  assert.match(aiCtx, /初星大乱斗对战记录/);
+  assert.match(aiCtx, /大象段位/);
+  assert.match(aiCtx, /花海咲季/);
+  assert.match(aiCtx, /藤田琴音/);
+
+  const smashCtx = buildSmashPromptContext(friend.profile, { idolId: '藤田琴音', day: 3 });
+  const lineMsgs = buildPhoneLineMessages({ idol: '藤田琴音', history: [{ role: 'user', text: '昨晚打得真开心' }], extraContext: smashCtx });
+  assert.match(lineMsgs[0].content, /初星大乱斗对战记录/);
+  assert.match(lineMsgs[0].content, /1:2/);
+});

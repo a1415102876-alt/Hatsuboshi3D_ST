@@ -397,10 +397,11 @@ export function createSmashMatch({
   aiFighter = '',
   idolId = '藤田琴音',
   idolLabel = '',
+  aiProfile = null,
   stageId = 'battlefield',
   stocks = 2,
 } = {}) {
-  const profile = getIdolSmashProfile(idolId);
+  const profile = aiProfile || getIdolSmashProfile(idolId);
   const stage = SMASH_STAGES[stageId] || SMASH_STAGES.battlefield;
   const chosenAi = SMASH_FIGHTERS[aiFighter] ? aiFighter : profile.preferredFighter;
   const p1 = createFighterState({
@@ -1018,4 +1019,203 @@ export function stepSmashMatch(match, playerInput = {}, dt = SMASH_WORLD.fixedDt
   }
 
   return match;
+}
+
+
+// ==================== 排位赛段位系统 & 对战历史记录 ====================
+
+export const SMASH_RANK_TIERS = Object.freeze([
+  Object.freeze({ index: 0, name: '萌新小鸡', minPoints: 0, nextPoints: 100, idols: Object.freeze(['仓本千奈', '十王星南']) }),
+  Object.freeze({ index: 1, name: '黄金仓鼠', minPoints: 100, nextPoints: 250, idols: Object.freeze(['藤田琴音', '秦谷美铃', '筱泽广']) }),
+  Object.freeze({ index: 2, name: '热血幼狮', minPoints: 250, nextPoints: 450, idols: Object.freeze(['花海佑芽', '姬崎莉波']) }),
+  Object.freeze({ index: 3, name: '白金孤狼', minPoints: 450, nextPoints: 700, idols: Object.freeze(['月村手毬', '紫云清夏', '有村麻央', '雨夜燕']) }),
+  Object.freeze({ index: 4, name: '大象段位', minPoints: 700, nextPoints: 1000, idols: Object.freeze(['花海咲季']) }),
+  Object.freeze({ index: 5, name: '传奇猛犸', minPoints: 1000, nextPoints: null, idols: Object.freeze(['葛城莉莉娅']) }),
+]);
+
+const ANON_HANDLES = Object.freeze([
+  '初星夜猫子', '手柄发烫中', '学园排位侠', '特卖可乐饼',
+  '二段跳苦手', '场外封边狂', '深夜上分人', '宿舍联机王',
+]);
+
+const TIER_ANON_PROFILES = Object.freeze([
+  Object.freeze({ aggression: 0.56, smashBias: 0.34, specialBias: 0.45, edgeGuard: 0.12, dodgeRate: 0.12, reactionMs: 195 }),
+  Object.freeze({ aggression: 0.65, smashBias: 0.40, specialBias: 0.48, edgeGuard: 0.24, dodgeRate: 0.22, reactionMs: 165 }),
+  Object.freeze({ aggression: 0.72, smashBias: 0.46, specialBias: 0.46, edgeGuard: 0.36, dodgeRate: 0.32, reactionMs: 140 }),
+  Object.freeze({ aggression: 0.78, smashBias: 0.52, specialBias: 0.46, edgeGuard: 0.52, dodgeRate: 0.44, reactionMs: 115 }),
+  Object.freeze({ aggression: 0.84, smashBias: 0.60, specialBias: 0.44, edgeGuard: 0.62, dodgeRate: 0.48, reactionMs: 100 }),
+  Object.freeze({ aggression: 0.86, smashBias: 0.54, specialBias: 0.48, edgeGuard: 0.82, dodgeRate: 0.64, reactionMs: 80 }),
+]);
+
+export function smashRankForPoints(points = 0) {
+  const p = Math.max(0, Math.round(Number(points) || 0));
+  let current = SMASH_RANK_TIERS[0];
+  for (const tier of SMASH_RANK_TIERS) {
+    if (p >= tier.minPoints) current = tier;
+  }
+  return current;
+}
+
+export function normalizeSmashProfile(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const points = Math.max(0, Math.round(Number(src.points) || 0));
+  const bestPoints = Math.max(points, Math.round(Number(src.bestPoints) || 0));
+  const wins = Math.max(0, Math.round(Number(src.wins) || 0));
+  const losses = Math.max(0, Math.round(Number(src.losses) || 0));
+  const streak = Math.max(0, Math.round(Number(src.streak) || 0));
+  const history = (Array.isArray(src.history) ? src.history : [])
+    .filter((item) => item && typeof item === 'object' && ['win', 'lose'].includes(item.result))
+    .map((item) => ({
+      day: Math.max(1, Math.round(Number(item.day) || 1)),
+      mode: item.mode === 'ranked' ? 'ranked' : 'friend',
+      opponentId: String(item.opponentId || ''),
+      opponentName: String(item.opponentName || '对手').slice(0, 24),
+      opponentRank: String(item.opponentRank || '').slice(0, 20),
+      matchedIdol: Boolean(item.matchedIdol),
+      playerFighter: SMASH_FIGHTERS[item.playerFighter] ? item.playerFighter : 'hatsumi',
+      opponentFighter: SMASH_FIGHTERS[item.opponentFighter] ? item.opponentFighter : 'hatsumi',
+      result: item.result === 'win' ? 'win' : 'lose',
+      score: String(item.score || '').slice(0, 12),
+      rankBefore: String(item.rankBefore || '').slice(0, 20),
+      rankAfter: String(item.rankAfter || '').slice(0, 20),
+      promoted: Boolean(item.promoted),
+      rpDelta: Math.round(Number(item.rpDelta) || 0),
+    }))
+    .slice(-20);
+  return { points, bestPoints, wins, losses, streak, history };
+}
+
+/**
+ * 排位赛匹配：按当前段位匹配对手。约 60% 概率偶遇该段位的初星学园偶像，40% 概率匹配同段位线上玩家。
+ */
+export function rollRankedOpponent(rawProfile, { rng = Math.random, idolMatchChance = 0.6 } = {}) {
+  const profile = normalizeSmashProfile(rawProfile);
+  const tier = smashRankForPoints(profile.points);
+  const hitIdol = tier.idols.length > 0 && rng() < idolMatchChance;
+  if (hitIdol) {
+    const idolId = tier.idols[Math.floor(rng() * tier.idols.length) % tier.idols.length];
+    const aiProfile = getIdolSmashProfile(idolId);
+    return {
+      mode: 'ranked',
+      matchedIdol: true,
+      opponentId: idolId,
+      opponentName: idolId,
+      opponentRank: aiProfile.rank || tier.name,
+      styleLabel: aiProfile.styleLabel,
+      aiFighter: aiProfile.preferredFighter,
+      aiProfile,
+      intro: `排位匹配到同段位熟人：${idolId}！${aiProfile.intro}`,
+    };
+  }
+  const handle = `${ANON_HANDLES[Math.floor(rng() * ANON_HANDLES.length) % ANON_HANDLES.length]}#${100 + Math.floor(rng() * 899)}`;
+  const fighter = FIGHTER_LIST[Math.floor(rng() * FIGHTER_LIST.length) % FIGHTER_LIST.length];
+  const baseAi = TIER_ANON_PROFILES[tier.index] || TIER_ANON_PROFILES[0];
+  return {
+    mode: 'ranked',
+    matchedIdol: false,
+    opponentId: '',
+    opponentName: handle,
+    opponentRank: tier.name,
+    styleLabel: `${tier.name}线上玩家`,
+    aiFighter: fighter.id,
+    aiProfile: {
+      rank: tier.name,
+      styleLabel: '线上排位玩家',
+      preferredFighter: fighter.id,
+      ...baseAi,
+      intro: `「请多指教！（${tier.name}排位匹配）」`,
+    },
+    intro: `已匹配到同段位线上玩家「${handle}」（${tier.name}），准备开打！`,
+  };
+}
+
+/**
+ * 记录一局初星大乱斗结果，排位赛自动加减分与升段。
+ */
+export function recordSmashMatch(rawProfile, {
+  day = 1,
+  mode = 'friend',
+  opponentId = '',
+  opponentName = '',
+  opponentRank = '',
+  matchedIdol = false,
+  playerFighter = 'hatsumi',
+  opponentFighter = 'hatsumi',
+  result = 'win',
+  score = '2:0',
+} = {}) {
+  const prev = normalizeSmashProfile(rawProfile);
+  const win = result === 'win';
+  const rankBefore = smashRankForPoints(prev.points);
+  let points = prev.points;
+  let rpDelta = 0;
+  let streak = prev.streak;
+  if (mode === 'ranked') {
+    if (win) {
+      streak += 1;
+      rpDelta = 55 + Math.min(25, (streak - 1) * 8);
+      points += rpDelta;
+    } else {
+      streak = 0;
+      rpDelta = -Math.min(20, Math.max(0, points - rankBefore.minPoints));
+      points = Math.max(0, points + rpDelta);
+    }
+  }
+  const rankAfter = smashRankForPoints(points);
+  const promoted = mode === 'ranked' && rankAfter.index > rankBefore.index;
+  const entry = {
+    day: Math.max(1, Math.round(Number(day) || 1)),
+    mode: mode === 'ranked' ? 'ranked' : 'friend',
+    opponentId: String(opponentId || ''),
+    opponentName: String(opponentName || opponentId || '对手').slice(0, 24),
+    opponentRank: String(opponentRank || rankBefore.name).slice(0, 20),
+    matchedIdol: Boolean(matchedIdol || mode === 'friend'),
+    playerFighter: SMASH_FIGHTERS[playerFighter] ? playerFighter : 'hatsumi',
+    opponentFighter: SMASH_FIGHTERS[opponentFighter] ? opponentFighter : 'hatsumi',
+    result: win ? 'win' : 'lose',
+    score: String(score || (win ? '2:0' : '0:2')).slice(0, 12),
+    rankBefore: rankBefore.name,
+    rankAfter: rankAfter.name,
+    promoted,
+    rpDelta,
+  };
+  const profile = {
+    points,
+    bestPoints: Math.max(prev.bestPoints, points),
+    wins: prev.wins + (win ? 1 : 0),
+    losses: prev.losses + (win ? 0 : 1),
+    streak,
+    history: [...prev.history, entry].slice(-20),
+  };
+  return { profile, entry, rankBefore, rankAfter, promoted };
+}
+
+/**
+ * 生成给 AI 对话（含次日早安、日常对话、手机 LINE 聊天）参考的《初星大乱斗》战绩提示。
+ */
+export function buildSmashPromptContext(rawProfile, { idolId = '', day = 1 } = {}) {
+  const profile = normalizeSmashProfile(rawProfile);
+  if (!profile.history.length && profile.points <= 0) return '';
+  const tier = smashRankForPoints(profile.points);
+  const recent = profile.history.slice(-3);
+  const parts = [`制作人在《初星大乱斗》目前排位段位是「${tier.name}」（${profile.points} 分，总战绩 ${profile.wins} 胜 ${profile.losses} 负）。`];
+  for (const row of recent) {
+    const when = row.day === day ? '今天' : (row.day === day - 1 ? '昨天/昨晚' : `第${row.day}日`);
+    const outcome = row.result === 'win' ? '制作人赢了' : `${row.opponentName}赢了`;
+    if (row.mode === 'friend') {
+      parts.push(`${when}好友对战：制作人和${row.opponentName}打了一局（${row.score}，${outcome}）。`);
+    } else if (row.matchedIdol) {
+      const promo = row.promoted ? `，并顺势晋级到了「${row.rankAfter}」` : '';
+      parts.push(`${when}排位赛偶遇同段位的${row.opponentName}（${row.opponentRank}），比分 ${row.score}，${outcome}${promo}。`);
+    } else if (row.promoted) {
+      parts.push(`${when}排位赛战胜线上对手（${row.score}），成功晋级到了「${row.rankAfter}」！`);
+    } else {
+      parts.push(`${when}排位赛对阵线上玩家${row.opponentName}（${row.score}，${row.result === 'win' ? '制作人获胜' : '制作人惜败'}）。`);
+    }
+  }
+  const latestWithIdol = [...profile.history].reverse().find((row) => row.opponentId && row.opponentId === idolId);
+  if (latestWithIdol) {
+    parts.push(`如果话题自然聊到游戏，${idolId}会记得最近和制作人交手的结果（${latestWithIdol.score}，${latestWithIdol.result === 'win' ? '制作人赢了' : '她赢了'}）。`);
+  }
+  return `【初星大乱斗对战记录】${parts.join(' ')}`;
 }

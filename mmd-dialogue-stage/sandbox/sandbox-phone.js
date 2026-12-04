@@ -168,21 +168,25 @@ export function cleanPhoneReply(text) {
     .trim();
 }
 
-export function buildPhoneLineMessages({ idol, history = [] } = {}) {
+export function buildPhoneLineMessages({ idol, history = [], extraContext = '' } = {}) {
   const recent = history.slice(-12).map((item) => ({
     role: item.role === 'assistant' ? 'assistant' : 'user',
     content: item.text,
   }));
+  const ctx = String(extraContext || '').trim();
   return [
     {
       role: 'system',
-      content: `你是${idol}，正在用 LINE 和制作人私聊。这是手机里的一条短消息，不是舞台演出，也不推进日程。只输出一条口语回复。不要写 Beat、镜头、站位、时间标记、好感标签或数值，不要代替制作人说话。`,
+      content: [
+        `你是${idol}，正在用 LINE 和制作人私聊。这是手机里的一条短消息，不是舞台演出，也不推进日程。只输出一条口语回复。不要写 Beat、镜头、站位、时间标记、好感标签或数值，不要代替制作人说话。`,
+        ctx,
+      ].filter(Boolean).join('\n'),
     },
     ...recent,
   ];
 }
 
-export async function requestPhoneReply({ settings, idol, history, fetchImpl = fetch } = {}) {
+export async function requestPhoneReply({ settings, idol, history, extraContext = '', fetchImpl = fetch } = {}) {
   const transport = chatTransport(settings || {}, { fetchImpl });
   const { url, model } = transport;
   const keyMissing = transport.kind === 'openai' && !String(settings?.apiKey || '').trim();
@@ -195,7 +199,7 @@ export async function requestPhoneReply({ settings, idol, history, fetchImpl = f
     body: JSON.stringify({
       model,
       temperature: 0.8,
-      messages: buildPhoneLineMessages({ idol, history }),
+      messages: buildPhoneLineMessages({ idol, history, extraContext }),
     }),
   });
   if (!response.ok) throw new Error(`手机聊天没有接通（${response.status}）。`);
@@ -210,6 +214,7 @@ export async function requestPhoneReplyWithRetry({
   settings,
   idol,
   history,
+  extraContext = '',
   fetchImpl = fetch,
   maxAttempts = 2,
   onRetry = null,
@@ -218,7 +223,7 @@ export async function requestPhoneReplyWithRetry({
   let lastError = null;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      return await requestPhoneReply({ settings, idol, history, fetchImpl });
+      return await requestPhoneReply({ settings, idol, history, extraContext, fetchImpl });
     } catch (error) {
       lastError = error;
       if (attempt < attempts - 1 && shouldAutoRetry(error)) {
@@ -260,6 +265,7 @@ export function mountSandboxPhone({
   getPhone = null,
   setPhone = null,
   runAi = (task) => task(),
+  getExtraContext = null,
   requestReply = null,
 } = {}) {
   const root = document.getElementById('sandboxPhone');
@@ -631,12 +637,14 @@ export function mountSandboxPhone({
     if (lineStatus) lineStatus.textContent = '正在等待回复…';
     renderLine();
     try {
+      const extraContext = typeof getExtraContext === 'function' ? String(getExtraContext(targetIdol) || '') : '';
       const reply = await runAi(() => (typeof requestReply === 'function'
-        ? requestReply({ idol: targetIdol, history })
+        ? requestReply({ idol: targetIdol, history, extraContext })
         : requestPhoneReplyWithRetry({
           settings,
           idol: targetIdol,
           history,
+          extraContext,
           onRetry: () => {
             if (lineStatus) lineStatus.textContent = '网络波动，正在自动重试…';
           },

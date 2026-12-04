@@ -1,6 +1,7 @@
 /**
  * 初星大乱斗（Hatsuboshi Smash）——Canvas 渲染、音效与交互外壳。
- * 可作为沙盒内置主机小游戏挂载到 #sandboxGameDialog，也可在 sandbox-smash.html 独立试玩。
+ * 支持「排位赛（升段 + 偶遇同段位偶像）」与「好友对战（拉担当一起玩）」。
+ * 可作为沙盒内置主机小游戏挂载到 #sandboxGameDialog（白天时段/夜晚公寓自由游玩），也可在 sandbox-smash.html 独立试玩。
  */
 import {
   FIGHTER_LIST,
@@ -11,8 +12,12 @@ import {
   STAGE_LIST,
   createSmashMatch,
   getIdolSmashProfile,
+  normalizeSmashProfile,
+  recordSmashMatch,
+  rollRankedOpponent,
+  smashRankForPoints,
   stepSmashMatch,
-} from './sandbox-smash-engine.js?v=20261204-smash-v1';
+} from './sandbox-smash-engine.js?v=20261204-smash-v2';
 
 const CELL_W = 192;
 const CELL_H = 128;
@@ -91,7 +96,6 @@ function drawPreviewIcon(canvas, img) {
 }
 
 function resolveSpriteFrame(fighter) {
-  // 5 行：0=IDLE, 1=RUN, 2=ATTACK A, 3=SPECIAL B, 4=UP+B
   if (fighter.state === 'attack') {
     const def = SMASH_FIGHTERS[fighter.fighterId];
     const move = def?.moves?.[fighter.moveId];
@@ -138,14 +142,12 @@ function renderMatchFrame(ctx, match, sprites) {
   const stage = SMASH_STAGES[match.stageId];
 
   ctx.save();
-  // 屏幕微震
   if (match.shakeTime > 0 && match.shakePower > 0) {
     const sx = (Math.random() - 0.5) * 2 * match.shakePower;
     const sy = (Math.random() - 0.5) * 2 * match.shakePower;
     ctx.translate(sx, sy);
   }
 
-  // 舞台背景
   const grad = ctx.createLinearGradient(0, 0, 0, H);
   if (stage.theme === 'starlight') {
     grad.addColorStop(0, '#0c1029');
@@ -159,7 +161,6 @@ function renderMatchFrame(ctx, match, sprites) {
   ctx.fillStyle = grad;
   ctx.fillRect(-20, -20, W + 40, H + 40);
 
-  // 背景星点/光斑
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   for (let i = 0; i < 28; i += 1) {
     const px = ((i * 173 + match.time * (i % 3 === 0 ? 8 : 3)) % (W + 40)) - 20;
@@ -168,7 +169,6 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.fillRect(px, py, sz, sz);
   }
 
-  // 远景大舞台聚光灯
   ctx.save();
   ctx.globalAlpha = 0.12;
   ctx.fillStyle = '#ffe08a';
@@ -186,7 +186,6 @@ function renderMatchFrame(ctx, match, sprites) {
   ctx.fill();
   ctx.restore();
 
-  // 浮空小平台
   for (const plat of stage.platforms) {
     const pg = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
     pg.addColorStop(0, '#ff9cd2');
@@ -199,7 +198,6 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.fillRect(plat.x + 8, plat.y + 2, plat.w - 16, 3);
   }
 
-  // 主舞台
   const m = stage.main;
   const mg = ctx.createLinearGradient(m.x, m.y, m.x, m.y + m.h + 44);
   mg.addColorStop(0, '#334155');
@@ -214,7 +212,6 @@ function renderMatchFrame(ctx, match, sprites) {
   ctx.closePath();
   ctx.fill();
 
-  // 主舞台霓虹台面边缘
   const topGrad = ctx.createLinearGradient(m.x, m.y, m.x + m.w, m.y);
   topGrad.addColorStop(0, '#ff5e9c');
   topGrad.addColorStop(0.5, '#ffe047');
@@ -222,7 +219,6 @@ function renderMatchFrame(ctx, match, sprites) {
   ctx.fillStyle = topGrad;
   ctx.fillRect(m.x, m.y, m.w, 6);
 
-  // 粒子
   for (const p of match.particles) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
@@ -233,14 +229,12 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.restore();
   }
 
-  // 角色渲染
   ctx.imageSmoothingEnabled = false;
   for (const fighter of match.fighters) {
     if (fighter.state === 'dead') continue;
     const def = SMASH_FIGHTERS[fighter.fighterId];
     const sheet = sprites.get(fighter.fighterId);
 
-    // 地面投影
     if (fighter.x >= m.x - 10 && fighter.x <= m.x + m.w + 10 && fighter.y <= m.y + 4) {
       const hDist = Math.max(0, m.y - fighter.y);
       const shadowW = Math.max(12, 34 - hDist * 0.08);
@@ -250,7 +244,6 @@ function renderMatchFrame(ctx, match, sprites) {
       ctx.fill();
     }
 
-    // 霸体金光圈
     const activeMove = fighter.state === 'attack' ? def.moves[fighter.moveId] : null;
     const armored = Boolean(
       activeMove?.superArmor
@@ -273,26 +266,14 @@ function renderMatchFrame(ctx, match, sprites) {
       ctx.stroke();
       ctx.shadowBlur = 0;
     }
-    if (fighter.state === 'dodge') {
-      ctx.globalAlpha = 0.55;
-    }
+    if (fighter.state === 'dodge') ctx.globalAlpha = 0.55;
     if (fighter.facing < 0) ctx.scale(-1, 1);
 
     if (sheet?.complete && sheet.naturalWidth > 0) {
       const { row, col } = resolveSpriteFrame(fighter);
       const drawW = 132;
       const drawH = 88;
-      ctx.drawImage(
-        sheet,
-        col * CELL_W,
-        row * CELL_H,
-        CELL_W,
-        CELL_H,
-        -drawW / 2,
-        -drawH + 6,
-        drawW,
-        drawH,
-      );
+      ctx.drawImage(sheet, col * CELL_W, row * CELL_H, CELL_W, CELL_H, -drawW / 2, -drawH + 6, drawW, drawH);
       if (fighter.flashTimer > 0) {
         ctx.globalCompositeOperation = 'source-atop';
         ctx.fillStyle = 'rgba(255,255,255,0.75)';
@@ -306,7 +287,6 @@ function renderMatchFrame(ctx, match, sprites) {
     }
     ctx.restore();
 
-    // 头顶 P1 / CPU 标记
     ctx.save();
     const tagY = fighter.y - 78;
     const tagColor = fighter.slot === 0 ? '#38bdf8' : '#ff5e9c';
@@ -322,7 +302,6 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.fillText(fighter.slot === 0 ? 'P1' : 'CPU', fighter.x, tagY - 4);
     ctx.restore();
 
-    // 场外放大镜提示气泡（出屏但未出界时）
     if (fighter.x < 18 || fighter.x > W - 18 || fighter.y < 18 || fighter.y > H - 18) {
       const bx = Math.max(26, Math.min(W - 26, fighter.x));
       const by = Math.max(26, Math.min(H - 26, fighter.y));
@@ -342,7 +321,6 @@ function renderMatchFrame(ctx, match, sprites) {
     }
   }
 
-  // 弹幕渲染
   for (const p of match.projectiles) {
     if (p.kind === 'star') {
       drawStar(ctx, p.x, p.y, p.radius + 3, p.rot, p.color, p.glow);
@@ -362,21 +340,18 @@ function renderMatchFrame(ctx, match, sprites) {
     }
   }
 
-  // KO 全屏闪光
   if (match.koFlash > 0) {
     ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.65, match.koFlash * 2.4)})`;
     ctx.fillRect(-20, -20, W + 40, H + 40);
   }
-
   ctx.restore();
 
-  // HUD（底部百分比与生命 Stock，不随震动偏移）
   for (let i = 0; i < 2; i += 1) {
     const f = match.fighters[i];
     const def = SMASH_FIGHTERS[f.fighterId];
-    const cardW = 248;
+    const cardW = 260;
     const cardH = 74;
-    const cx = i === 0 ? 156 : W - 156 - cardW;
+    const cx = i === 0 ? 144 : W - 144 - cardW;
     const cy = H - cardH - 12;
 
     ctx.save();
@@ -388,13 +363,11 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.fill();
     ctx.stroke();
 
-    // 名字 & 角色名
     ctx.fillStyle = '#e2e8f0';
     ctx.font = 'bold 13px "Noto Sans SC", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(`${f.label} · ${def.name}`, cx + 14, cy + 23);
 
-    // 剩余 Stock 点
     for (let s = 0; s < f.maxStocks; s += 1) {
       ctx.beginPath();
       ctx.arc(cx + 22 + s * 20, cy + 48, 6.5, 0, Math.PI * 2);
@@ -402,7 +375,6 @@ function renderMatchFrame(ctx, match, sprites) {
       ctx.fill();
     }
 
-    // 百分比数字（受击抖动）
     const jx = f.flashTimer > 0 ? (Math.random() - 0.5) * 6 : 0;
     const jy = f.flashTimer > 0 ? (Math.random() - 0.5) * 6 : 0;
     ctx.fillStyle = damageColor(f.damage);
@@ -412,7 +384,6 @@ function renderMatchFrame(ctx, match, sprites) {
     ctx.restore();
   }
 
-  // 中央横幅（READY / K.O. / GAME!）
   if (match.banner?.timer > 0 && match.banner.text) {
     ctx.save();
     ctx.fillStyle = 'rgba(10, 14, 30, 0.62)';
@@ -431,17 +402,28 @@ function renderMatchFrame(ctx, match, sprites) {
 export function mountSmashGame(container, {
   idolId = '藤田琴音',
   idolLabel = '',
+  day = 1,
   stocks = 2,
   assetBase = './assets/smash/',
   allowIdolSelect = false,
+  freePlay = false,
+  initialMode = '',
+  smashProfile = null,
+  onMatchComplete = null,
   onFinish = null,
+  onClose = null,
 } = {}) {
   const sprites = loadSpriteSheets(assetBase);
   const audio = createSmashAudio();
 
   let currentIdolId = idolId;
+  let profileState = normalizeSmashProfile(smashProfile);
+  let mode = initialMode === 'ranked' || initialMode === 'friend'
+    ? initialMode
+    : (freePlay ? 'ranked' : 'friend');
   let selectedFighter = 'hatsumi';
   let selectedStage = 'battlefield';
+  let activeOpponent = null;
   let match = null;
   let rafId = 0;
   let lastTs = 0;
@@ -450,14 +432,8 @@ export function mountSmashGame(container, {
   let finishedNotified = false;
 
   const keys = {
-    left: false,
-    right: false,
-    up: false,
-    down: false,
-    jump: false,
-    attack: false,
-    special: false,
-    dodge: false,
+    left: false, right: false, up: false, down: false,
+    jump: false, attack: false, special: false, dodge: false,
   };
   const touch = { ...keys };
 
@@ -478,10 +454,8 @@ export function mountSmashGame(container, {
     let handled = true;
     if (code === 'KeyA' || code === 'ArrowLeft') keys.left = down;
     else if (code === 'KeyD' || code === 'ArrowRight') keys.right = down;
-    else if (code === 'KeyW' || code === 'ArrowUp') {
-      keys.up = down;
-      keys.jump = down;
-    } else if (code === 'Space') keys.jump = down;
+    else if (code === 'KeyW' || code === 'ArrowUp') { keys.up = down; keys.jump = down; }
+    else if (code === 'Space') keys.jump = down;
     else if (code === 'KeyS' || code === 'ArrowDown') keys.down = down;
     else if (code === 'KeyJ' || code === 'KeyZ') keys.attack = down;
     else if (code === 'KeyK' || code === 'KeyX') keys.special = down;
@@ -502,30 +476,60 @@ export function mountSmashGame(container, {
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     match = null;
     finishedNotified = false;
-    const profile = getIdolSmashProfile(currentIdolId);
-    const opponentName = idolLabel && !allowIdolSelect ? idolLabel : currentIdolId;
-    const aiDef = SMASH_FIGHTERS[profile.preferredFighter] || SMASH_FIGHTERS.hatsumi;
+    const idolProfile = getIdolSmashProfile(currentIdolId);
+    const friendName = idolLabel && !allowIdolSelect ? idolLabel : currentIdolId;
+    const aiDef = SMASH_FIGHTERS[idolProfile.preferredFighter] || SMASH_FIGHTERS.hatsumi;
+    const tier = smashRankForPoints(profileState.points);
+    const progressPct = tier.nextPoints
+      ? Math.min(100, Math.round(((profileState.points - tier.minPoints) / Math.max(1, tier.nextPoints - tier.minPoints)) * 100))
+      : 100;
 
-    const idolPickerHtml = allowIdolSelect
+    const idolPickerHtml = allowIdolSelect && mode === 'friend'
       ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;">
-           对手偶像：
+           好友偶像：
            <select data-smash-idol style="background:#1e293b;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:4px 8px;">
              ${Object.keys(IDOL_SMASH_PROFILES).map((name) => `<option value="${escapeHtml(name)}" ${name === currentIdolId ? 'selected' : ''}>${escapeHtml(name)}（${escapeHtml(IDOL_SMASH_PROFILES[name].rank)}）</option>`).join('')}
            </select>
          </label>`
       : '';
 
+    const modeTabsHtml = freePlay
+      ? `<div class="smash-mode-tabs">
+           <button type="button" class="smash-mode-tab${mode === 'ranked' ? ' is-active' : ''}" data-smash-mode="ranked">
+             <strong>🏆 线上排位赛</strong>
+             <small>赢局上分升段 · 有概率偶遇同段位偶像</small>
+           </button>
+           <button type="button" class="smash-mode-tab${mode === 'friend' ? ' is-active' : ''}" data-smash-mode="friend">
+             <strong>🎮 好友对战 · ${escapeHtml(friendName)}</strong>
+             <small>拉自己的担当开房间切磋 · 赛后会被记住</small>
+           </button>
+         </div>`
+      : '';
+
+    const modeBannerHtml = mode === 'ranked'
+      ? `<div class="smash-rank-card">
+           <div class="smash-rank-card-head">
+             <strong>当前段位：${escapeHtml(tier.name)}（${profileState.points} RP）</strong>
+             <span>${profileState.wins}胜 ${profileState.losses}负${profileState.streak >= 2 ? ` · ${profileState.streak}连胜` : ''}${tier.nextPoints ? ` · 距下一段位还差 ${Math.max(0, tier.nextPoints - profileState.points)} 分` : ' · 已登顶最高段位！'}</span>
+           </div>
+           <div class="smash-rank-bar"><i style="width:${progressPct}%"></i></div>
+           <div class="smash-rank-meta">本段位可能偶遇的学园偶像：${escapeHtml(tier.idols.join('、'))}</div>
+         </div>`
+      : `<p class="smash-setup-intro">${escapeHtml(friendName)}（${escapeHtml(idolProfile.rank)} · ${escapeHtml(idolProfile.styleLabel)} · 常用${escapeHtml(aiDef.name)}）：${escapeHtml(idolProfile.intro)}</p>`;
+
     container.innerHTML = `
       <div class="smash-shell">
         <div class="smash-topbar">
-          <div class="smash-title">初星大乱斗 <small>2 STOCK</small></div>
+          <div class="smash-title">初星大乱斗 <small>${mode === 'ranked' ? '排位赛' : '好友对战'}</small></div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${idolPickerHtml}
-            <span class="smash-rank-pill">${escapeHtml(opponentName)} · ${escapeHtml(profile.rank)}（${escapeHtml(profile.styleLabel)} · 常用${escapeHtml(aiDef.name)}）</span>
+            <span class="smash-rank-pill">我的段位：${escapeHtml(tier.name)} · ${profileState.points} RP</span>
+            ${freePlay && onClose ? '<button type="button" class="smash-secondary-btn" data-smash-close>收起手柄</button>' : ''}
           </div>
         </div>
         <div class="smash-setup">
-          <p class="smash-setup-intro">${escapeHtml(opponentName)}：${escapeHtml(profile.intro)}</p>
+          ${modeTabsHtml}
+          ${modeBannerHtml}
           <div>
             <div class="smash-section-label">选择你的出战角色</div>
             <div class="smash-fighter-grid">
@@ -555,13 +559,12 @@ export function mountSmashGame(container, {
               移动 <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> · 二段跳 <kbd>W</kbd>/<kbd>Space</kbd> · 普攻/横击/空攻 <kbd>J</kbd>/<kbd>Z</kbd><br>
               招牌必杀 <kbd>K</kbd>/<kbd>X</kbd> · 返场技 <kbd>W</kbd>+<kbd>K</kbd> · 闪避 <kbd>L</kbd>/<kbd>Shift</kbd>
             </div>
-            <button type="button" class="smash-primary-btn" data-smash-start>开始对战！</button>
+            <button type="button" class="smash-primary-btn" data-smash-start>${mode === 'ranked' ? '开始排位匹配！' : `邀请${escapeHtml(friendName)}开战！`}</button>
           </div>
         </div>
       </div>
     `;
 
-    // 绘制 4 个角色预览图标
     container.querySelectorAll('canvas[data-preview]').forEach((cvs) => {
       const id = cvs.dataset.preview;
       const img = sprites.get(id);
@@ -572,13 +575,30 @@ export function mountSmashGame(container, {
 
   function startBattle() {
     audio.unlock();
-    const profile = getIdolSmashProfile(currentIdolId);
-    const opponentName = idolLabel && !allowIdolSelect ? idolLabel : currentIdolId;
+    const friendName = idolLabel && !allowIdolSelect ? idolLabel : currentIdolId;
+    if (mode === 'ranked') {
+      activeOpponent = rollRankedOpponent(profileState);
+    } else {
+      const p = getIdolSmashProfile(currentIdolId);
+      activeOpponent = {
+        mode: 'friend',
+        matchedIdol: true,
+        opponentId: currentIdolId,
+        opponentName: friendName,
+        opponentRank: p.rank,
+        styleLabel: p.styleLabel,
+        aiFighter: p.preferredFighter,
+        aiProfile: p,
+        intro: `${friendName}加入了好友房间！`,
+      };
+    }
+
     match = createSmashMatch({
       playerFighter: selectedFighter,
-      aiFighter: profile.preferredFighter,
-      idolId: currentIdolId,
-      idolLabel: opponentName,
+      aiFighter: activeOpponent.aiFighter,
+      idolId: activeOpponent.opponentId || currentIdolId,
+      idolLabel: activeOpponent.opponentName,
+      aiProfile: activeOpponent.aiProfile,
       stageId: selectedStage,
       stocks,
     });
@@ -588,17 +608,23 @@ export function mountSmashGame(container, {
     container.innerHTML = `
       <div class="smash-shell">
         <div class="smash-topbar">
-          <div class="smash-title">初星大乱斗 <small>${escapeHtml(SMASH_STAGES[selectedStage].name)}</small></div>
-          <span class="smash-rank-pill">${escapeHtml(opponentName)} · ${escapeHtml(profile.rank)}（${escapeHtml(profile.styleLabel)}）</span>
+          <div class="smash-title">初星大乱斗 <small>${mode === 'ranked' ? '排位赛' : '好友对战'} · ${escapeHtml(SMASH_STAGES[selectedStage].name)}</small></div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="smash-rank-pill">${escapeHtml(activeOpponent.opponentName)} · ${escapeHtml(activeOpponent.opponentRank)}（${escapeHtml(activeOpponent.styleLabel)}）</span>
+            ${freePlay ? '<button type="button" class="smash-secondary-btn" data-smash-back>返回大厅</button>' : ''}
+          </div>
         </div>
+        ${mode === 'ranked' ? `<p class="smash-match-notice">${escapeHtml(activeOpponent.intro)}</p>` : ''}
         <div class="smash-stage-wrap">
           <canvas class="smash-canvas" width="${SMASH_WORLD.width}" height="${SMASH_WORLD.height}"></canvas>
           <div class="smash-result-overlay" hidden>
             <h3 data-smash-win-title></h3>
+            <div data-smash-promo hidden></div>
             <p data-smash-win-detail></p>
             <div class="smash-result-actions">
-              ${allowIdolSelect ? '<button type="button" class="smash-secondary-btn" data-smash-back>换人 / 换图</button>' : ''}
-              ${allowIdolSelect ? '<button type="button" class="smash-primary-btn" data-smash-rematch>再来一局</button>' : '<button type="button" class="smash-primary-btn" data-smash-done>结束对战</button>'}
+              ${freePlay ? '<button type="button" class="smash-secondary-btn" data-smash-back>换模式 / 换人</button>' : ''}
+              ${freePlay ? `<button type="button" class="smash-primary-btn" data-smash-rematch>${mode === 'ranked' ? '继续排位' : '再来一局'}</button>` : '<button type="button" class="smash-primary-btn" data-smash-done>结束对战</button>'}
+              ${freePlay && onClose ? '<button type="button" class="smash-secondary-btn" data-smash-close>收起手柄</button>' : ''}
             </div>
           </div>
         </div>
@@ -619,17 +645,12 @@ export function mountSmashGame(container, {
       </div>
     `;
 
-    // 绑定触控/鼠标按键
     container.querySelectorAll('[data-pad]').forEach((btn) => {
       const kind = btn.dataset.pad;
       const setPad = (active) => {
         btn.classList.toggle('is-down', active);
-        if (kind === 'upB') {
-          touch.up = active;
-          touch.special = active;
-        } else {
-          touch[kind] = active;
-        }
+        if (kind === 'upB') { touch.up = active; touch.special = active; }
+        else { touch[kind] = active; }
         if (active) audio.unlock();
       };
       btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setPad(true); });
@@ -642,6 +663,7 @@ export function mountSmashGame(container, {
     const ctx = canvas.getContext('2d');
     const overlay = container.querySelector('.smash-result-overlay');
     const winTitle = container.querySelector('[data-smash-win-title]');
+    const promoEl = container.querySelector('[data-smash-promo]');
     const winDetail = container.querySelector('[data-smash-win-detail]');
 
     lastTs = performance.now();
@@ -663,8 +685,34 @@ export function mountSmashGame(container, {
         finishedNotified = true;
         const pWins = match.koRounds.filter((r) => r.result === 'win').length;
         const iWins = match.koRounds.filter((r) => r.result === 'lose').length;
-        winTitle.textContent = match.winner === 'player' ? 'VICTORY! 制作人获胜！' : `${opponentName} 获胜！`;
-        winDetail.textContent = `最终击飞比分 ${pWins} : ${iWins}（${match.koRounds.map((r) => r.detail).join('；')}）`;
+        const score = `${pWins}:${iWins}`;
+        const result = match.winner === 'player' ? 'win' : 'lose';
+        const settled = recordSmashMatch(profileState, {
+          day,
+          mode,
+          opponentId: activeOpponent.opponentId,
+          opponentName: activeOpponent.opponentName,
+          opponentRank: activeOpponent.opponentRank,
+          matchedIdol: activeOpponent.matchedIdol,
+          playerFighter: selectedFighter,
+          opponentFighter: activeOpponent.aiFighter,
+          result,
+          score,
+        });
+        profileState = settled.profile;
+        onMatchComplete?.(settled);
+
+        winTitle.textContent = result === 'win' ? 'VICTORY! 制作人获胜！' : `${activeOpponent.opponentName} 获胜！`;
+        if (settled.promoted) {
+          promoEl.hidden = false;
+          promoEl.innerHTML = `<span class="smash-promo-badge">🎉 晋级成功：${escapeHtml(settled.rankAfter.name)}！</span>`;
+        } else {
+          promoEl.hidden = true;
+        }
+        const rpLine = mode === 'ranked'
+          ? ` · 排位积分 ${settled.entry.rpDelta >= 0 ? `+${settled.entry.rpDelta}` : settled.entry.rpDelta}（当前 ${profileState.points} RP · ${settled.rankAfter.name}）`
+          : ' · 好友战绩已记入档案';
+        winDetail.textContent = `最终击飞比分 ${score}${rpLine}`;
         overlay.hidden = false;
       }
       rafId = requestAnimationFrame(loop);
@@ -675,7 +723,10 @@ export function mountSmashGame(container, {
   const onClick = (event) => {
     const btn = event.target.closest('button');
     if (!btn) return;
-    if (btn.dataset.smashFighter) {
+    if (btn.dataset.smashMode) {
+      mode = btn.dataset.smashMode === 'ranked' ? 'ranked' : 'friend';
+      renderSetup();
+    } else if (btn.dataset.smashFighter) {
       selectedFighter = btn.dataset.smashFighter;
       renderSetup();
     } else if (btn.dataset.smashStage) {
@@ -685,12 +736,15 @@ export function mountSmashGame(container, {
       startBattle();
     } else if (btn.dataset.smashBack !== undefined) {
       renderSetup();
+    } else if (btn.dataset.smashClose !== undefined) {
+      destroy();
+      onClose?.(profileState);
     } else if (btn.dataset.smashDone !== undefined) {
       const rounds = match?.koRounds?.length
         ? match.koRounds.map(({ player, idol, result }) => ({ player, idol, result }))
         : [{ player: 'attack', idol: 'throw', result: 'win' }, { player: 'attack', idol: 'throw', result: 'win' }];
       destroy();
-      onFinish?.(rounds, match);
+      onFinish?.(rounds, match, profileState);
     }
   };
 

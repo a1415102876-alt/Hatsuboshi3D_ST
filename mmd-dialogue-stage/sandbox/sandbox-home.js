@@ -91,7 +91,8 @@ import {
   produceRunStarted,
 } from './sandbox-opening.js?v=20261129-bookends-v1';
 import { idolEpisode, loadIdolEpisodeScript } from './sandbox-idol-episodes.js?v=20261116-idol-episodes-v1';
-import { mountSmashGame } from './sandbox-smash.js?v=20261204-smash-v1';
+import { mountSmashGame } from './sandbox-smash.js?v=20261204-smash-v2';
+import { buildSmashPromptContext, smashRankForPoints } from './sandbox-smash-engine.js?v=20261204-smash-v2';
 import {
   activeCommissionAt,
   buildCommissionPlanPrompt,
@@ -2151,7 +2152,8 @@ function renderShopPanel() {
     } else if (!item.owned) {
       actions.push(`<button type="button" data-shop-buy="${item.id}" ${item.canBuy ? '' : 'disabled'} title="${escapeHtml(item.buyReason)}">购买</button>`);
     } else if (shopItem(item.id)?.unlock === 'console') {
-      actions.push(`<button type="button" class="is-primary" data-shop-game="play" ${consoleGamePlayable() ? '' : 'disabled'}>去公寓打游戏</button>`);
+      const nightFree = slotRunActive() && slotDayNow().slotIndex >= NIGHT_INDEX;
+      actions.push(`<button type="button" class="is-primary" data-shop-game="play" ${(consoleGamePlayable() || nightFree) ? '' : 'disabled'}>${nightFree ? '玩初星大乱斗（自由游玩）' : '去公寓打游戏'}</button>`);
     }
     return `
       <article class="sandbox-shop-item${item.owned ? ' is-owned' : ''}${item.hint ? ` is-${item.hint}` : ''}">
@@ -2314,9 +2316,16 @@ function runConsoleGame() {
     const instance = mountSmashGame(mountEl, {
       idolId: state.idolId,
       idolLabel: idol,
+      day: state.day,
       stocks: CONSOLE_GAME.winsNeeded || 2,
       assetBase: './assets/smash/',
       allowIdolSelect: false,
+      freePlay: false,
+      initialMode: 'friend',
+      smashProfile: state.smash,
+      onMatchComplete: ({ profile }) => {
+        state = writeSandboxSave({ ...state, smash: profile });
+      },
       onFinish: (rounds) => {
         instance?.destroy?.();
         dialog.removeEventListener('cancel', onCancel);
@@ -2330,8 +2339,62 @@ function runConsoleGame() {
   });
 }
 
+/** 夜晚公寓自由游玩初星大乱斗（排位赛升段 + 好友对战，不消耗时段，战绩自动写入存档与下次对话）。 */
+function openNightSmashFreePlay() {
+  if (!ownsUnlock(state, 'console')) {
+    app.setChatStatus('先在初星商店买下游戏机，就能在夜晚公寓自由打初星大乱斗了。', 'error');
+    return;
+  }
+  const dialog = field('sandboxGameDialog');
+  const idol = producedShortLabel();
+  showPanel('home');
+  dialog.classList.add('is-smash-dialog');
+  dialog.innerHTML = '<div id="sandboxSmashMount"></div>';
+  const mountEl = dialog.querySelector('#sandboxSmashMount');
+  const closeDialog = () => {
+    instance?.destroy?.();
+    dialog.removeEventListener('cancel', onCancel);
+    dialog.classList.remove('is-smash-dialog');
+    if (dialog.open) dialog.close();
+    resumeSandboxStageAfterLive();
+    render();
+  };
+  const onCancel = (event) => {
+    event.preventDefault();
+    closeDialog();
+  };
+  dialog.addEventListener('cancel', onCancel);
+  pauseSandboxStageForLive();
+  const instance = mountSmashGame(mountEl, {
+    idolId: state.idolId,
+    idolLabel: idol,
+    day: state.day,
+    stocks: CONSOLE_GAME.winsNeeded || 2,
+    assetBase: './assets/smash/',
+    allowIdolSelect: false,
+    freePlay: true,
+    initialMode: 'ranked',
+    smashProfile: state.smash,
+    onMatchComplete: ({ profile, entry, promoted, rankAfter }) => {
+      state = writeSandboxSave({ ...state, smash: profile });
+      const msg = promoted
+        ? `初星大乱斗晋级到「${rankAfter.name}」！`
+        : entry.mode === 'friend'
+          ? `和${idol}的好友对战结束（${entry.score}），已记入战绩。`
+          : `初星大乱斗排位结束（${entry.score}，当前 ${rankAfter.name}）。`;
+      app.setChatStatus(msg);
+    },
+    onClose: closeDialog,
+  });
+  dialog.showModal();
+}
+
 async function playConsoleGame() {
   if (shopBusy || stageBusy()) return;
+  if (ownsUnlock(state, 'console') && slotRunActive() && slotDayNow().slotIndex >= NIGHT_INDEX) {
+    openNightSmashFreePlay();
+    return;
+  }
   if (!consoleGamePlayable()) {
     app.setChatStatus(ownsUnlock(state, 'console') ? '放学后或傍晚、和她一起行动时，在时段开头才能去公寓打游戏。' : '先在商店买游戏机。', 'error');
     return;
@@ -3813,9 +3876,13 @@ function fillSlotChooser(chooser, day) {
         ? `已经和${name}道别回到公寓。手机亮了一下——初星圈或 LINE 有新动静。`
         : `已经和${name}道别回到公寓。可以刷刷小手机、逛逛初星商店，然后休息进入明天。`;
     }
+    const nightSmashRank = smashRankForPoints(state.smash?.points);
     options = (nightlyActivityError && nightMissing
       ? slotOptionButton('data-slot-night="retry"', '重新推演今晚动向', '再次请求 AI 生成她今晚的活动与动态')
       : '')
+      + (ownsUnlock(state, 'console')
+        ? slotOptionButton('class="is-game" data-slot-night="smash"', '玩初星大乱斗（自由游玩）', `排位赛升段（当前：${nightSmashRank.name}）· 或拉${name}好友对战 · 不消耗时段`)
+        : '')
       + slotOptionButton('data-slot-night="phone"', hasUnread ? '打开小手机（有新动态）' : '打开小手机', '查看初星圈动态、LINE 与今日播报')
       + slotOptionButton('data-slot-night="shop"', '逛初星商店（网购）', '为她挑礼物、演出服或公寓小物件')
       + slotOptionButton('data-slot-night="end"', '休息，进入明天', '整理今天的记忆，恢复体力与压力');
@@ -6602,9 +6669,10 @@ const sandboxPhone = mountSandboxPhone({
     state = writeSandboxSave({ ...state, phone: normalizePhoneState(nextPhone, { defaultIdol: state?.idolId }) });
   },
   runAi: (task) => aiQueue.run(task, { foreground: true, label: 'LINE' }),
+  getExtraContext: (targetIdol) => buildSmashPromptContext(state?.smash, { idolId: targetIdol || state?.idolId, day: state?.day || 1 }),
   requestReply: stBridge
-    ? async ({ idol, history }) => {
-        const messages = buildPhoneLineMessages({ idol, history });
+    ? async ({ idol, history, extraContext }) => {
+        const messages = buildPhoneLineMessages({ idol, history, extraContext });
         const sys = messages[0]?.content || '';
         const convo = messages.slice(1).map((m) => `${m.role === 'assistant' ? idol : '制作人'}：${m.content}`).join('\n');
         let lastError = null;
@@ -7015,6 +7083,7 @@ field('sandboxSlotChooser')?.addEventListener('click', (event) => {
   else if (button.dataset.slotInvite === 'accept') void playInvite();
   else if (button.dataset.slotInvite === 'decline') declineSlotInvite();
   else if (button.dataset.slotNight === 'retry') deliverNightlySns({ retry: true });
+  else if (button.dataset.slotNight === 'smash') openNightSmashFreePlay();
   else if (button.dataset.slotNight === 'phone') openPhone();
   else if (button.dataset.slotNight === 'shop') showPanel('shop');
   else if (button.dataset.slotNight === 'end') void endSlotDay();

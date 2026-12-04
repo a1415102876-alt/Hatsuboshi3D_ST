@@ -11,6 +11,7 @@ import { incidentPromptLine } from './sandbox-incidents.js?v=20261202-calendar-t
 import { growthContextLine } from './sandbox-growth.js?v=20261129-bond-v1';
 import { bondContextLine } from './sandbox-bond.js?v=20261129-bond-v2';
 import { shopContextLine } from './sandbox-shop.js?v=20261202-force-costume-v1';
+import { buildSmashPromptContext } from './sandbox-smash-engine.js?v=20261204-smash-v2';
 import { snsPromptLine } from './sandbox-sns.js?v=20261203-misuzu-v1';
 import { issuePackFor } from './sandbox-idol-issues.js?v=20261203-misuzu-v1';
 import { misuzuWeatherPromptLine } from './sandbox-misuzu-mechanics.js?v=20261203-misuzu-v1';
@@ -165,6 +166,7 @@ export function buildSandboxAiContext(state, { locationLabel = '', soloAction = 
     growthContextLine(normalized),
     bondContextLine(normalized),
     shopContextLine(normalized),
+    buildSmashPromptContext(normalized.smash, { idolId: normalized.idolId, day: normalized.day }),
     snsPromptLine(normalized),
     dayMemoryContext(normalized),
     buildStoryWitnessPrompt(normalized),
