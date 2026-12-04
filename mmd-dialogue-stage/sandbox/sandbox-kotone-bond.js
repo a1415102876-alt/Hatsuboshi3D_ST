@@ -1,6 +1,6 @@
-import { beatStageHint } from '../beat-chat.js?v=20261026-stage-v1';
-import { normalizeSandboxState } from './sandbox-core.js?v=20261028-story-guide-v1';
-import { buildSandboxAiContext } from './sandbox-affinity.js?v=20261028-presence-phase-v1';
+import { beatStageHint } from '../beat-chat.js?v=20261202-sandbox-migrate-v1';
+import { normalizeSandboxState } from './sandbox-core.js?v=20261125-calendar-v1';
+import { buildSandboxAiContext } from './sandbox-affinity.js?v=20261202-night-merge-v1';
 
 /** 与 public/hatsu-produce-local/app.js 的 affinityRouteSeeds「藤田琴音」[0] 相同。 */
 export const KOTONE_BOND_EPISODE_1 = Object.freeze({

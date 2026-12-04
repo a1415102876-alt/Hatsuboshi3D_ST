@@ -1,4 +1,5 @@
-import { normalizeSandboxState } from './sandbox-core.js';
+import { normalizeSandboxState } from './sandbox-core.js?v=20261125-calendar-v1';
+import { calendarPromptLine } from './sandbox-calendar.js?v=20261202-calendar-time-v1';
 
 function addDelta(target, values) {
   Object.entries(values || {}).forEach(([key, value]) => {
@@ -116,9 +117,10 @@ export function buildDayMemoryPrompt(state) {
     .map((turn) => `${turn.label || (turn.role === 'user' ? '制作人' : '偶像')}：${turn.text}`);
   return [
     `把第 ${day} 日整理成一段以后会反复读取的记忆。`,
+    calendarPromptLine(normalized),
     '只写一段中文，120到220字。写下这一天去过哪里、做过什么、和谁说过的关键内容。',
-    '不要写 Beat、标签、选项、时间标记，也不要向玩家提问。',
+    `不要写 Beat、标签、选项、时间标记，也不要向玩家提问。提到之后的日程请写具体第几日（例如第 ${day + 1} 日），不要只写含糊的「明天」，以免次日读记忆时混淆日期。`,
     actions.length ? `行动：${actions.join('、')}` : '行动：没有另外安排。',
     lines.length ? `对话：\n${lines.join('\n')}` : '对话：这一天没有留下对话。',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }

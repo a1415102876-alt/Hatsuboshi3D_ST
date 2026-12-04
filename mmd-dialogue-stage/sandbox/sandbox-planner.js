@@ -2,8 +2,8 @@ import {
   applyAction,
   normalizeSandboxState,
   validateAction,
-} from './sandbox-core.js';
-import { canLocationHostAction } from './sandbox-world.js?v=20261028-field-garden-v1';
+} from './sandbox-core.js?v=20261125-calendar-v1';
+import { canLocationHostAction } from './sandbox-world.js?v=20261125-scenes-v2';
 
 const NUMBERS = Object.freeze({
   '一': 1,

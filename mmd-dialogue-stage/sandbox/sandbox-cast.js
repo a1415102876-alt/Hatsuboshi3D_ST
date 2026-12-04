@@ -1,4 +1,4 @@
-import { SANDBOX_LOCATIONS, canonicalSandboxLocationId } from './sandbox-world.js?v=20261028-field-garden-v1';
+import { SANDBOX_LOCATIONS, canonicalSandboxLocationId } from './sandbox-world.js?v=20261125-scenes-v2';
 
 export const SCENE_CAST_STATUSES = Object.freeze([
   'here', 'moving', 'approaching', 'waiting', 'leaving', 'absent',

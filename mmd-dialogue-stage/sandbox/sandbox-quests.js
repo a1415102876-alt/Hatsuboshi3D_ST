@@ -1,4 +1,4 @@
-import { normalizeSandboxState } from './sandbox-core.js?v=20261028-story-guide-v1';
+import { normalizeSandboxState } from './sandbox-core.js?v=20261125-calendar-v1';
 
 const KOTONE_STEP1 = Object.freeze([
   Object.freeze({ id: 'kotone-rest', title: '停止透支体力', target: 3, counter: 'recoveryDays', consequence: '疲劳表现逐渐减轻。' }),

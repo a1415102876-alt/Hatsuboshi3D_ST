@@ -2,7 +2,7 @@ import { SANDBOX_MAP_REGIONS } from './sandbox-map-regions.js?v=20261028-field-g
 import { AMAGAWA_MAP_REGIONS } from './sandbox-city-map-regions.js?v=20261027-city-map-old-regions-v1';
 export { SANDBOX_MAP_REGIONS, AMAGAWA_MAP_REGIONS };
 
-const MAP_IMAGE = '../hatsu-produce-local/assets/MAP/Gakuen.png';
+const MAP_IMAGE = 'assets/maps/Gakuen.png';
 const MAP_ASPECT = 3036 / 1672;
 const CAMPUS_VIEW = Object.freeze({ width: 1000, height: 550 });
 

@@ -6,9 +6,13 @@ import {
 } from './sandbox-actions.js';
 import { normalizeIdolOrder } from './sandbox-orders.js';
 import { normalizeContactRequests, normalizeSceneCast } from './sandbox-cast.js';
-import { emptyStoryGuide, normalizeStoryGuide, normalizeStoryLog } from './sandbox-story-guide.js?v=20261028-story-guide-v1';
+import { emptyStoryGuide, normalizeStoryGuide, normalizeStoryLog } from './sandbox-story-guide.js?v=20261125-calendar-v1';
 import { emptyDailyEvent, normalizeDailyEvent, normalizeEventArchive } from './sandbox-event.js?v=20261028-daily-event-v4';
 import { emptyCommissionBoard, normalizeCommissionBoard } from './sandbox-commissions.js?v=20261029-commission-v1';
+import { emptySideStoryBoard, normalizeIdolAffinity, normalizeInventory, normalizeSideStoryArchive, normalizeSideStoryBoard } from './sandbox-side-story.js?v=20261125-calendar-v1';
+import { emptySlotDay, normalizeSlotDay } from './sandbox-slots.js?v=20261125-calendar-v1';
+import { normalizeOuting } from './sandbox-outing.js?v=20261125-calendar-v1';
+import { defaultPhoneState, normalizePhoneState } from './sandbox-phone.js?v=20261202-save-export-v1';
 
 const DEFAULT_IDOL = '藤田琴音';
 
@@ -76,10 +80,11 @@ function normalizeTimeline(rawTimeline, day) {
 
 export function createSandboxState(options = {}) {
   const day = Math.max(1, Math.round(clampNumber(options.day, 1, 1, 9999)));
+  const idolId = String(options.idolId || DEFAULT_IDOL);
   return {
     schemaVersion: 1,
     day,
-    idolId: String(options.idolId || DEFAULT_IDOL),
+    idolId,
     time: {
       ...SANDBOX_TIME,
       clockMinutes: SANDBOX_TIME.startMinutes,
@@ -111,6 +116,13 @@ export function createSandboxState(options = {}) {
     contactRequests: [],
     suggestedActions: [],
     commissions: emptyCommissionBoard(day),
+    sideStories: emptySideStoryBoard(day),
+    sideStoryArchive: [],
+    inventory: [],
+    idolAffinity: {},
+    slotDay: emptySlotDay(day),
+    outing: null,
+    phone: defaultPhoneState(idolId),
   };
 }
 
@@ -166,6 +178,13 @@ export function normalizeSandboxState(raw) {
     contactRequests: normalizeContactRequests(source.contactRequests, { day, minutes: clockMinutes }),
     suggestedActions: normalizeSuggestedActions(source.suggestedActions),
     commissions: normalizeCommissionBoard(source.commissions, day, wallet.fame),
+    sideStories: normalizeSideStoryBoard(source.sideStories, day),
+    sideStoryArchive: normalizeSideStoryArchive(source.sideStoryArchive),
+    inventory: normalizeInventory(source.inventory),
+    idolAffinity: normalizeIdolAffinity(source.idolAffinity),
+    slotDay: normalizeSlotDay(source.slotDay, day, clockMinutes),
+    outing: normalizeOuting(source.outing, day),
+    phone: normalizePhoneState(source.phone, { defaultIdol: String(source.idolId || fallback.idolId) }),
   };
 }
 

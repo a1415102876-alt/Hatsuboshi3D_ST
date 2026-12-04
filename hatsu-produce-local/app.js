@@ -25364,6 +25364,59 @@ ${outputContract("请写 900 字以内的完整校内傍晚场景，从抵达到
     if (closeButton) closeButton.hidden = !visible;
   }
 
+  function postSandboxTtsConfig() {
+    const frame = document.getElementById("hatsu-sandbox-produce-frame");
+    if (!frame?.contentWindow) return;
+    const cfg = typeof getFishTtsConfig === "function" ? getFishTtsConfig() : {};
+    const apiKey = String(fishTtsRuntimeApiKey || readFishTtsPreferences?.()?.apiKey || "").trim();
+    frame.contentWindow.postMessage({
+      source: "hatsuboshi-produce-host",
+      type: "sandboxTtsConfig",
+      config: {
+        enabled: Boolean(cfg.enabled),
+        proxyUrl: String(cfg.proxyUrl || "https://tts.sawadaz.xyz/api/fish-tts").trim(),
+        model: String(cfg.model || "s2.1-pro-free").trim(),
+        apiKey,
+      },
+    }, "*");
+  }
+  function openSandboxProduce() {
+    const mountTarget = getNiaPrototypeMountTarget();
+    let frame = document.getElementById("hatsu-sandbox-produce-frame");
+    let closeButton = document.getElementById("hatsu-sandbox-produce-close");
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.id = "hatsu-sandbox-produce-frame";
+      frame.title = "日常沙盒育成（新版）";
+      frame.allow = "autoplay; fullscreen";
+      frame.src = new URL("../mmd-dialogue-stage/sandbox-home.html?host=st&v=20261204-st-v1", window.HATSU_ASSET_BASE || document.baseURI).href;
+      frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#10141c;z-index:2147483002;";
+      frame.addEventListener("load", postSandboxTtsConfig);
+      mountTarget.appendChild(frame);
+    }
+    if (!closeButton) {
+      closeButton = document.createElement("button");
+      closeButton.id = "hatsu-sandbox-produce-close";
+      closeButton.type = "button";
+      closeButton.textContent = "返回模式选择";
+      closeButton.title = "关闭日常沙盒育成";
+      closeButton.style.cssText = "position:fixed;top:14px;right:18px;z-index:2147483003;padding:8px 12px;border:1px solid rgba(31,41,55,.2);border-radius:6px;background:rgba(255,255,255,.92);color:#1f2937;font:600 13px system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.18);cursor:pointer;";
+      closeButton.addEventListener("click", () => setSandboxProduceVisible(false));
+      mountTarget.appendChild(closeButton);
+    }
+    if (frame.parentElement !== mountTarget) mountTarget.appendChild(frame);
+    if (closeButton.parentElement !== mountTarget) mountTarget.appendChild(closeButton);
+    frame.hidden = false;
+    closeButton.hidden = false;
+    postSandboxTtsConfig();
+  }
+
+  function setSandboxProduceVisible(visible) {
+    const frame = document.getElementById("hatsu-sandbox-produce-frame");
+    const closeButton = document.getElementById("hatsu-sandbox-produce-close");
+    if (frame) frame.hidden = !visible;
+    if (closeButton) closeButton.hidden = !visible;
+  }
   function startCurrentNiaProducerWorkAction() {
     if (resumeBlockingNiaFanMilestone()) return false;
     if (resumeBlockingNiaEvening()) return false;
@@ -33742,6 +33795,7 @@ ${outputContract("请写 900 字以内的完整校内傍晚场景，从抵达到
   });
   document.getElementById("launchProduceBtn")?.addEventListener("click", () => chooseLaunchMode("produce"));
   document.getElementById("launchSandboxBtn")?.addEventListener("click", () => chooseLaunchMode("sandbox"));
+  document.getElementById("launchSandboxV2Btn")?.addEventListener("click", () => openSandboxProduce());
   const launchNsfwTestBtn = document.getElementById("launchNsfwTestBtn");
   const launchNsfwRevealBtn = document.getElementById("launchNsfwRevealBtn");
   let launchNsfwRevealClicks = 0;

@@ -1,5 +1,5 @@
-import { buildDailyJournal, buildDayMemoryPrompt, sanitizeDayMemory } from './sandbox-journal.js?v=20261027-midnight-v1';
-import { normalizeSandboxState } from './sandbox-core.js?v=20261028-story-guide-v1';
+import { buildDailyJournal, buildDayMemoryPrompt, sanitizeDayMemory } from './sandbox-journal.js?v=20261202-calendar-time-v1';
+import { normalizeSandboxState } from './sandbox-core.js?v=20261125-calendar-v1';
 
 export { buildDayMemoryPrompt, sanitizeDayMemory };
 
@@ -22,7 +22,7 @@ export function settleSandboxDay(state, options = {}) {
   history.push(journal);
   const recovery = {
     stamina: clamp(options.staminaRecovery ?? 20, 0, 100),
-    stress: -clamp(options.stressRecovery ?? 10, 0, 100),
+    stress: -clamp(options.stressRecovery ?? 5, 0, 100),
   };
   const grid = normalized.time.gridMinutes || 15;
   const extra = Math.max(0, Math.round(clamp(options.extraMinutes, 0, 24 * 60) / grid) * grid);

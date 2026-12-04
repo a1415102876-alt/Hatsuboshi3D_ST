@@ -35,6 +35,15 @@
       </div>
     </header>
 
+    <div class="editor-job-bar">
+      <label class="editor-job-name" for="beatEditorJobName">脚本名称
+        <input id="beatEditorJobName" type="text" placeholder="输入脚本名称" autocomplete="off" spellcheck="false">
+      </label>
+      <button id="beatEditorSaveJob" class="button primary" type="button">保存脚本</button>
+      <button id="beatEditorExportVoices" class="button secondary" type="button">导出全部语音</button>
+      <p id="beatEditorJobStatus" class="editor-job-status" role="status"></p>
+    </div>
+
     <section class="beat-editor-layout">
       <aside class="beat-editor-list-panel" aria-label="Beat 序列">
         <div class="editor-section-heading"><div><span class="panel-kicker">SEQUENCE</span><h2>Beat 序列</h2></div><span id="beatEditorDirty" class="editor-state-pill">未修改</span></div>
@@ -51,6 +60,11 @@
           <div class="editor-inline-actions">
             <button id="beatEditorImportBtn" class="button secondary" type="button">导入并解析</button>
             <label class="file-button button secondary" for="beatEditorFile">打开文件<input id="beatEditorFile" type="file" accept=".txt,.xml,.html,.md,text/plain,text/html"></label>
+          </div>
+          <label class="editor-saved-job" for="beatEditorSavedJob">已保存的脚本</label>
+          <div class="editor-saved-job-row">
+            <select id="beatEditorSavedJob" disabled><option value="">选择脚本</option></select>
+            <button id="beatEditorOpenJob" class="icon-button" type="button" disabled>打开</button>
           </div>
         </div>
       </aside>
@@ -103,27 +117,65 @@
         </section>
         <form id="beatEditorForm" class="editor-property-form">
           <fieldset><legend>基本信息</legend><label>编号<input id="beatEditorId" data-field="id" type="text"></label><label>说话人<select id="beatEditorSpeakerField" data-field="speaker"></select></label><label>动作 cue<select id="beatEditorCue" data-field="cue"></select></label><label>表情 face<select id="beatEditorFace" data-field="face"></select></label>
-          <label class="editor-span">完整动作列表<span class="editor-motion-row"><select id="beatEditorMotionBucket" aria-label="动作分类"></select><select id="beatEditorMotionFile" aria-label="完整动作"></select></span><input id="beatEditorMotionName" type="text" spellcheck="false" placeholder="或直接填写原文件名，例如 mot_all_chr_cmmn_anshin-001_in"></label><label class="editor-span">仅表情文件<select id="beatEditorFaceFile" aria-label="仅表情文件"></select></label><p class="field-hint editor-free-hint">仅动作可以同时配上面的表情，或这里的仅表情文件。两条会一起播放。成套动作另选仅表情文件时，用这条表情盖过原来的表情。</p></fieldset>
+          <label class="editor-span">完整动作列表
+            <input id="beatEditorMotionSearch" type="search" aria-label="搜索动作名称" aria-controls="beatEditorMotionFile" autocomplete="off" spellcheck="false" placeholder="输入动作名称或原文件名的一部分">
+            <span class="editor-motion-row"><select id="beatEditorMotionBucket" aria-label="动作分类"></select><select id="beatEditorMotionFile" aria-label="完整动作"></select></span>
+            <input id="beatEditorMotionName" type="text" aria-label="直接填写原动作文件名" spellcheck="false" placeholder="或直接填写原文件名，例如 mot_all_chr_cmmn_anshin-001_in">
+          </label><label class="editor-span">仅表情文件<select id="beatEditorFaceFile" aria-label="仅表情文件"></select></label><p class="field-hint editor-free-hint">仅动作可以同时配上面的表情，或这里的仅表情文件。两条会一起播放。成套动作另选仅表情文件时，用这条表情盖过原来的表情。</p></fieldset>
           <fieldset><legend>角色与画面</legend><label>背景<select id="beatEditorBackground" data-field="background"></select></label><label>站位<select id="beatEditorPosition" data-field="position"></select></label><label>视线<select id="beatEditorLook" data-field="look"></select></label><label>景别<select id="beatEditorShot" data-field="shot"></select></label><label>服装<input id="beatEditorCostume" data-field="costume" type="text" placeholder="Default / Solo1 / Onsen（仅香名江）"></label></fieldset>
+          <fieldset>
+            <legend>音频</legend>
+            <label>背景音乐（BGM）<select id="beatEditorBgm" data-field="bgm" aria-describedby="beatEditorAudioHint"></select></label>
+            <button id="beatEditorRefreshAudio" class="icon-button" type="button">刷新音频列表</button>
+            <label class="editor-span">音效<select id="beatEditorSfx" data-field="sfx" multiple size="3" aria-describedby="beatEditorAudioHint"></select></label>
+            <p id="beatEditorAudioHint" class="field-hint editor-free-hint">BGM 选「（无）」时沿用当前音乐，选「停止播放」时停止。按住 Ctrl 或 ⌘ 可多选音效，进入本段时一起播放。</p>
+            <p id="beatEditorAudioStatus" class="field-hint editor-free-hint" role="status"></p>
+          </fieldset>
           <fieldset><legend>镜头</legend><label>camera 景别<select id="beatEditorCamera" data-field="camera"></select></label><label>焦距 mm<input id="beatEditorFocal" type="number" min="10" max="200" step="1" inputmode="decimal" placeholder="跟随景别"></label><label class="editor-free-toggle">景深<input id="beatEditorDof" type="checkbox"></label><div id="beatEditorDofPanel" class="editor-free-look" hidden><label>光圈<input id="beatEditorDofAperture" type="number" min="1.2" max="22" step="0.1" inputmode="decimal"></label><label>对焦距离<input id="beatEditorDofFocus" type="number" min="0.05" step="0.05" inputmode="decimal" placeholder="当前说话人"></label></div><p class="field-hint editor-free-hint">焦距单位是毫米，按 24mm 竖向画幅换算，留空则沿用景别。景深打开后默认对焦当前说话人，光圈越小背景越糊。关闭景深只取消这一段的虚化。</p><label class="editor-free-toggle">自由镜头<input id="beatEditorFreeLook" type="checkbox"></label><div id="beatEditorFreeLookPanel" class="editor-free-look" hidden><label>位置 X<input id="beatEditorCamX" type="number" step="0.05"></label><label>位置 Y<input id="beatEditorCamY" type="number" step="0.05"></label><label>位置 Z<input id="beatEditorCamZ" type="number" step="0.05"></label><label>水平角<input id="beatEditorCamYaw" type="number" step="1"></label><label>俯仰角<input id="beatEditorCamPitch" type="number" step="1" min="-80" max="80"></label></div><p class="field-hint editor-free-hint">打开后把这一段 Beat 的摄像机直接放到输入的位置和角度，不再使用景别。关闭后删掉这段机位，恢复 camera 与 shot。</p><label class="editor-free-toggle">自由站位<input id="beatEditorFreeActor" type="checkbox"></label><div id="beatEditorFreeActorPanel" class="editor-free-look" hidden><label>位置 X<input id="beatEditorActorX" type="number" step="0.05"></label><label>位置 Y<input id="beatEditorActorY" type="number" step="0.05"></label><label>位置 Z<input id="beatEditorActorZ" type="number" step="0.05"></label><label>朝向<input id="beatEditorActorYaw" type="number" step="1"></label><div class="editor-gizmo-switch" role="group" aria-label="站位手柄"><button id="beatEditorActorGizmoMove" type="button" aria-pressed="true">移动</button><button id="beatEditorActorGizmoRotate" type="button" aria-pressed="false">旋转</button></div></div><p class="field-hint editor-free-hint">打开后把这一段说话人直接放到输入的位置和朝向，之后换人说话也会留在原地。预览里默认出现三轴箭头，切到旋转后改为朝向环，两者交替显示。关闭后只取消这一段自己写的站位；前面已经摆好的位置仍会留下。</p><label class="choice-row editor-free-look"><input id="beatEditorCameraMove" type="checkbox"><span>摄像机运动</span></label><div id="beatEditorCameraMovePanel" class="editor-free-look" hidden><label>起点 X<input id="beatEditorCamMoveFromX" type="number" step="0.01" inputmode="decimal"></label><label>起点 Y<input id="beatEditorCamMoveFromY" type="number" step="0.01" inputmode="decimal"></label><label>起点 Z<input id="beatEditorCamMoveFromZ" type="number" step="0.01" inputmode="decimal"></label><label>起点水平<input id="beatEditorCamMoveFromYaw" type="number" step="1" inputmode="decimal"></label><label>起点俯仰<input id="beatEditorCamMoveFromPitch" type="number" step="1" min="-80" max="80" inputmode="decimal"></label><label>终点 X<input id="beatEditorCamMoveToX" type="number" step="0.01" inputmode="decimal"></label><label>终点 Y<input id="beatEditorCamMoveToY" type="number" step="0.01" inputmode="decimal"></label><label>终点 Z<input id="beatEditorCamMoveToZ" type="number" step="0.01" inputmode="decimal"></label><label>终点水平<input id="beatEditorCamMoveToYaw" type="number" step="1" inputmode="decimal"></label><label>终点俯仰<input id="beatEditorCamMoveToPitch" type="number" step="1" min="-80" max="80" inputmode="decimal"></label><label>秒数<input id="beatEditorCamMoveDuration" type="number" step="0.1" min="0.1" inputmode="decimal"></label><label class="choice-row editor-free-look"><input id="beatEditorCameraWalk" type="checkbox"><span>手持走路</span></label></div><p class="field-hint editor-free-hint">打开后这一段摄像机从起点移动到终点。手持走路会在移动过程中按走路节奏轻微上下起伏，到终点时回到路径上。关闭后删掉这段运动。</p><label class="choice-row editor-free-look"><input id="beatEditorActorMove" type="checkbox"><span>角色运动</span></label><div id="beatEditorActorMovePanel" class="editor-free-look" hidden><label>起点 X<input id="beatEditorActorMoveFromX" type="number" step="0.01" inputmode="decimal"></label><label>起点 Y<input id="beatEditorActorMoveFromY" type="number" step="0.01" inputmode="decimal"></label><label>起点 Z<input id="beatEditorActorMoveFromZ" type="number" step="0.01" inputmode="decimal"></label><label>起点朝向<input id="beatEditorActorMoveFromYaw" type="number" step="1" inputmode="decimal"></label><label>终点 X<input id="beatEditorActorMoveToX" type="number" step="0.01" inputmode="decimal"></label><label>终点 Y<input id="beatEditorActorMoveToY" type="number" step="0.01" inputmode="decimal"></label><label>终点 Z<input id="beatEditorActorMoveToZ" type="number" step="0.01" inputmode="decimal"></label><label>终点朝向<input id="beatEditorActorMoveToYaw" type="number" step="1" inputmode="decimal"></label><label>秒数<input id="beatEditorActorMoveDuration" type="number" step="0.1" min="0.1" inputmode="decimal"></label></div><p class="field-hint editor-free-hint">打开后这一段说话人从起点移动到终点。关闭后删掉这段运动。</p></fieldset>
           <fieldset><legend>效果</legend>
             <div class="editor-choice-field"><span id="beatEditorOverlaysLabel">叠加动作</span><div id="beatEditorOverlays" class="editor-choice-buttons" data-field="overlay" data-selection="single" role="group" aria-labelledby="beatEditorOverlaysLabel" aria-describedby="beatEditorEffectsHint"></div></div>
             <div class="editor-choice-field"><span id="beatEditorEffectsLabel">特效</span><div id="beatEditorEffects" class="editor-choice-buttons" data-field="effects" data-selection="multiple" role="group" aria-labelledby="beatEditorEffectsLabel" aria-describedby="beatEditorEffectsHint"></div></div>
             <p id="beatEditorEffectsHint" class="field-hint editor-free-hint">点击选择，再次点击取消。叠加动作每次选一种，特效可以多选。</p>
             <label>播放等待<select id="beatEditorWait" data-field="wait"></select></label><label>进入转场<select id="beatEditorTransition" data-field="transition"><option value="">默认</option><option value="clock">时钟圆形</option><option value="none">不加转场（直接切换）</option></select></label><p class="editor-free-hint">从上一段进入这一段时生效。默认：换背景时播放色条，不换背景则直接切换。时钟圆形：用时钟圆形代替色条。不加转场：即使换了背景也直接切到这一段。</p><label class="choice-row editor-free-look"><input id="beatEditorHideDialogue" type="checkbox"><span>本段隐藏对话框</span></label><label class="choice-row editor-free-look"><input id="beatEditorHideActors" type="checkbox"><span>本段不显示角色</span></label><p class="field-hint editor-free-hint">只对这一段生效，下一段自动恢复。隐藏对话框时台词和语音照常播放，点舞台进入下一段。不显示角色时只留背景，角色的动作和语音照常进行。</p></fieldset>
-          <fieldset><legend>文本</legend><label>中文台词<textarea id="beatEditorTextField" data-field="text" rows="5"></textarea></label><label>日文 TTS<textarea id="beatEditorTts" data-field="ttsText" rows="4"></textarea></label></fieldset>
+          <fieldset>
+            <legend>文本</legend>
+            <label>中文台词<textarea id="beatEditorTextField" data-field="text" rows="5"></textarea></label>
+            <label>日文 TTS<textarea id="beatEditorTts" data-field="ttsText" rows="4"></textarea></label>
+            <label>Irodori 日语语气描述<input id="beatEditorIrodoriCaption" data-field="irodoriCaption" type="text" maxlength="160"></label>
+            <button id="beatEditorExportVoice" class="button secondary editor-export-voice" type="button" disabled>导出本句语音</button>
+            <p id="beatEditorVoiceStatus" class="editor-job-status editor-free-hint" role="status"></p>
+            <div id="beatEditorSavedVoicePreview" class="editor-saved-voice" hidden>
+              <p id="beatEditorSavedVoiceLabel" class="editor-job-status" role="status"></p>
+              <audio id="beatEditorSavedVoice" aria-label="试听本句已导出的语音" controls preload="metadata" hidden></audio>
+            </div>
+          </fieldset>
         </form>
         <p id="beatEditorValidation" class="editor-validation" role="status"></p>
       </aside>
     </section>
   </main>
+  <dialog id="beatEditorVoiceComparison" class="editor-voice-comparison" aria-labelledby="beatEditorComparisonTitle" aria-describedby="beatEditorComparisonLine">
+    <form method="dialog">
+      <h2 id="beatEditorComparisonTitle">选择保留的语音</h2>
+      <p id="beatEditorComparisonLine"></p>
+      <div class="editor-voice-samples">
+        <div><span>原有语音</span><audio id="beatEditorOldVoice" aria-label="试听原有语音" controls preload="metadata"></audio></div>
+        <div><span>新生成语音</span><audio id="beatEditorNewVoice" aria-label="试听新生成语音" controls preload="metadata"></audio></div>
+      </div>
+      <div class="editor-inline-actions">
+        <button class="button secondary" value="cancel" autofocus>取消</button>
+        <button class="button secondary" value="keep">保留原语音</button>
+        <button class="button primary" value="replace">保存新语音</button>
+      </div>
+    </form>
+  </dialog>
   <textarea id="beatScript" hidden aria-hidden="true"></textarea>
   <div class="editor-player-contract" aria-hidden="true">
     <span id="beatProgress"></span><span id="beatSpeaker"></span><span id="beatText"></span><span id="beatShot"></span><span id="beatStatus"></span>
     <button id="playBeatBtn" type="button"></button><button id="previousBeatBtn" type="button"></button><button id="nextBeatBtn" type="button"></button><button id="stopBeatBtn" type="button"></button><input id="beatAutoPlay" type="checkbox">
     <img id="beatSpeakerPortrait" alt=""><div id="beatDialogueCard"></div><div id="beatChoices"></div><div id="beatChoiceList"></div><div id="beatDiagnostics"></div>
   </div>
-  <script src="./fish-tts.js?v=20261111-hkne-voice-v1"></script>
-  <script type="module" src="./beat-editor.js?v=20261115-lamp-taa-v3"></script>
+  <script src="./fish-tts.js?v=producer-voice-v1"></script>
+  <script type="module" src="./beat-editor.js?v=20261202-profile-bytes"></script>
 </body>
 </html>

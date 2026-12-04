@@ -1,6 +1,6 @@
-import { beatStageHint } from '../beat-chat.js?v=20261027-cast-speak-v1';
-import { buildKotoneBondEpisodePrompt, kotoneBondContext } from './sandbox-kotone-bond.js?v=20261028-presence-phase-v1&presence=20261026-v1';
-import { PRODUCE_IDOL_PRESETS } from './sandbox-produce-stats.js?v=20261026-produce-actions-v1';
+import { beatStageHint } from '../beat-chat.js?v=20261202-sandbox-migrate-v1';
+import { buildKotoneBondEpisodePrompt, kotoneBondContext } from './sandbox-kotone-bond.js?v=20261130-rest-hours-v1&presence=20261026-v1';
+import { PRODUCE_IDOL_PRESETS } from './sandbox-produce-stats.js?v=20261116-idol-episodes-v1';
 
 /** 与 public/hatsu-produce-local/app.js 的 affinityRouteSeeds 各偶像 0 好感种子相同。 */
 export const PRODUCE_OPENING_SEEDS = Object.freeze({
@@ -17,6 +17,7 @@ export const PRODUCE_OPENING_SEEDS = Object.freeze({
   有村麻央: '星探时麻央把制作人当成可疑人物扭住手臂，护着后辈却露出无需扮演的王子气场。她拒绝成为可爱偶像，坚持帅气王子型梦想；制作人调查过她的童星与歌剧憧憬后，她勉强答应听听条件。沙尘暴里她把伞借给后辈自己淋湿奔跑、公主抱扭伤后辈去医务室——初星学园的小王子，其实一直在保护别人。【钩子：格斗技误会、帅气王子条件、小王子借伞、公主抱后辈、调查过童星】',
   姬崎莉波: '制作人在走廊拦住三年级吊车尾的姬崎莉波——她惊喜于对方还记得童年夏天一起玩耍的自己，却立刻因年龄与地位改回敬语。她坦白一年级曾以「莉波噗哟」在组合里扮演妹妹偶像、因气质太成熟而零人气被除名，本打算毕业后放弃；制作人却保证要把她培养成 TOP IDOL，并抛出秘技：「请成为我的姐姐。」她害羞接受担当。【钩子：童年重逢、被除名的妹妹偶像、TOP IDOL 宣言、成为姐姐的训练】',
   雨夜燕: '制作人暗中调查这位『学园No.2』——她严管后辈、私下加练、嘴上永远挂着『超越星南』，却拒绝一切制作人邀约。正式登门时她一口回绝；制作人以『你不过是满足于第二名、从没真正赢过星南』激她，她暴怒之下反被勾起野心，撂下『半吊子方案就等着见血』签下担当。此刻她带着No.2的矜持与戒备进入试用期，既想验证制作人本事，又不肯承认自己需要谁。【钩子：签约当天的别扭、被耍还上钩的不甘、对制作人能力的暗中考察】',
+  贺阳燐羽: '占位：本地没有找到贺阳燐羽的原作第一话。制作人第一次正式找到她，提出担任她的制作人；她有些戒备，但同意先试一段时间。',
 });
 
 export function listProduceIdols() {

@@ -6,6 +6,31 @@
  */
 
 const ATTRIBUTES = Object.freeze(['Vo', 'Da', 'Vi']);
+export const SP_CHANCE = 35;
+export const SP_TRAINING_MULTIPLIER = 1.8;
+
+function spHash(value) {
+  let hash = 2166136261;
+  for (const char of String(value ?? '')) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * 为当前时段确定性地抽取 SP 训练候选（每项属性默认 35% 概率，与旧 Hatsuboshi 前端一致）。
+ * 同一个存档种子 + 日期 + 时段结果固定，不会因刷新页面或反复开关面板而刷出不同结果。
+ */
+export function rollProduceSpCandidates({ seed = '', day = 1, slotIndex = 0, idolId = '', chance = SP_CHANCE } = {}) {
+  const pct = Math.max(0, Math.min(100, Number(chance) || 0));
+  const result = {};
+  for (const attr of ATTRIBUTES) {
+    const rollPct = (spHash(`${seed}|${idolId}|${day}|${slotIndex}|sp|${attr}`) % 10000) / 100;
+    result[attr] = rollPct < pct;
+  }
+  return result;
+}
 
 const PRESET_ROWS = Object.freeze({
   藤田琴音: [90, 90, 120, 8, 29.5, 25.5, 1730, 2210, 2280],
@@ -21,6 +46,8 @@ const PRESET_ROWS = Object.freeze({
   有村麻央: [125, 90, 100, 22, 8, 23, 2180, 1550, 2200],
   姬崎莉波: [85, 120, 125, 13, 21.5, 25.5, 1800, 2130, 2280],
   雨夜燕: [115, 125, 100, 20, 23, 17, 2100, 2250, 1800],
+  // 占位：燐羽在原作里没有育成数值，先用均衡的一组。
+  贺阳燐羽: [100, 100, 100, 18, 18, 18, 2000, 2000, 2000],
 });
 
 function freezePreset(row) {
@@ -107,12 +134,19 @@ export function produceMeters(idolId, stats = {}) {
 export function produceActionTuning(idolId, kind) {
   const misuzu = String(idolId || '').trim() === '秦谷美铃';
   if (kind === 'lesson') {
-    return { stamina: misuzu ? 30 : 10, stress: 1, lessonGain: misuzu ? 98 : 65, multiplier: 1 };
+    return { stamina: misuzu ? 30 : 10, stress: 4, lessonGain: misuzu ? 98 : 65, multiplier: 1 };
   }
   if (kind === 'training') {
-    return { stamina: misuzu ? 33 : 12, stress: 2, lessonGain: 0, multiplier: misuzu ? 1.5 : 1 };
+    return { stamina: misuzu ? 33 : 12, stress: 6, lessonGain: 0, multiplier: misuzu ? 1.5 : 1 };
   }
   return { stamina: 0, stress: 0, lessonGain: 0, multiplier: 1 };
+}
+
+export function stressTrainingFactor(stress) {
+  const value = Math.max(0, Math.round(Number(stress) || 0));
+  if (value >= 60) return { factor: 0.8, label: '压力过高，训练效率下降 20%' };
+  if (value >= 30) return { factor: 0.9, label: '压力偏高，训练效率下降 10%' };
+  return { factor: 1, label: '' };
 }
 
 function roomFor(preset, stats, key) {
@@ -120,29 +154,37 @@ function roomFor(preset, stats, key) {
   return Math.max(0, preset.cap[key] - current);
 }
 
-export function produceActionSettlement(idolId, kind, attribute, stats = {}) {
+export function produceActionSettlement(idolId, kind, attribute, stats = {}, { sp = false } = {}) {
   const stat = ATTRIBUTES.includes(attribute) ? attribute : 'Vo';
   const tuning = produceActionTuning(idolId, kind);
   const preset = producePresetFor(idolId);
+  const fatigue = stressTrainingFactor(stats?.stress);
+  const spActive = kind === 'training' && Boolean(sp);
   const rewards = {};
   if (kind === 'lesson') {
-    rewards[stat] = Math.min(tuning.lessonGain, roomFor(preset, stats, stat));
+    const rawGain = Math.round(tuning.lessonGain * fatigue.factor);
+    rewards[stat] = Math.min(rawGain, roomFor(preset, stats, stat));
     rewards.stress = tuning.stress;
   } else if (kind === 'training') {
+    const spFactor = spActive ? SP_TRAINING_MULTIPLIER : 1;
     ATTRIBUTES.forEach((item) => {
       const growth = Number(preset.growth[item]) || 0;
       const baseGain = item === stat
         ? Math.round(28 + growth * 0.8)
         : Math.round(growth * 0.15);
-      const tuned = Math.round(baseGain * tuning.multiplier);
+      const tuned = Math.round(baseGain * tuning.multiplier * spFactor * fatigue.factor);
       rewards[item] = Math.min(tuned, roomFor(preset, stats, item));
     });
-    rewards.stress = tuning.stress;
+    rewards.stress = tuning.stress + (spActive ? 2 : 0);
   }
+  const totalGain = ATTRIBUTES.reduce((sum, item) => sum + (Number(rewards[item]) || 0), 0);
   return {
     attribute: stat,
+    sp: spActive,
+    totalGain,
     costs: { stamina: tuning.stamina },
     rewards,
+    stressNote: fatigue.label,
     costText: kind === 'training' ? `-${tuning.stamina}` : `体力-${tuning.stamina}`,
   };
 }

@@ -1114,6 +1114,58 @@
           if (!normalized.ok) return;
           queuePromptTask(() => runSecondaryApiPrompt(normalized.envelope));
         }
+        if (data.type === 'sandboxQuietPrompt') {
+          const reqId = String(data.requestId || '').trim();
+          const promptText = String(data.prompt || '').trim();
+          const systemText = String(data.system || '').trim();
+          if (!reqId || !promptText) return;
+          const combined = systemText ? `${systemText}\n\n${promptText}` : promptText;
+          queuePromptTask(async () => {
+            try {
+              const text = await generateTextOnly(combined, reqId, {});
+              postToFrame({
+                source: 'hatsuboshi-produce-host',
+                type: 'sandboxQuietReply',
+                requestId: reqId,
+                ok: true,
+                text: String(text || '').trim(),
+              });
+            } catch (error) {
+              postToFrame({
+                source: 'hatsuboshi-produce-host',
+                type: 'sandboxQuietReply',
+                requestId: reqId,
+                ok: false,
+                text: '',
+                error: String(error?.message || error || 'sandbox_quiet_failed'),
+              });
+            }
+          });
+          return;
+        }
+        if (data.type === 'sandboxLoadState') {
+          const info = getCurrentContextInfo();
+          const context = getContext();
+          const saved = context?.chatMetadata?.hatsuboshi_sandbox_v2 || null;
+          postToFrame({
+            source: 'hatsuboshi-produce-host',
+            type: 'sandboxHostInit',
+            saveScope: info.saveScope || 'st-default',
+            state: saved,
+          });
+          return;
+        }
+        if (data.type === 'sandboxSaveState') {
+          const context = getContext();
+          if (context && data.state && typeof data.state === 'object') {
+            if (!context.chatMetadata || typeof context.chatMetadata !== 'object') {
+              context.chatMetadata = {};
+            }
+            context.chatMetadata.hatsuboshi_sandbox_v2 = data.state;
+            try { await context.saveMetadata?.(); } catch (e) { console.warn('[st.html] sandbox saveMetadata failed:', e); }
+          }
+          return;
+        }
         if (data.type === 'regenerate') {
           const reqId = String(data.requestId || '');
           const channelLeaseId = String(data.channelLeaseId || '');
@@ -2053,6 +2105,9 @@
         frame?.contentWindow?.postMessage(payload, '*');
         const niaFrame = document.getElementById('hatsu-nia-prototype-frame');
         niaFrame?.contentWindow?.postMessage(payload, '*');
+        const sandboxFrame = document.getElementById('hatsu-sandbox-produce-frame')
+          || frame?.contentDocument?.getElementById?.('hatsu-sandbox-produce-frame');
+        sandboxFrame?.contentWindow?.postMessage(payload, '*');
       } catch (error) {
         // 忽略跨域 frame 投递失败。
       }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-15T17:52:43.372Z",
+  "generatedAt": "2026-12-04T08:35:25.818Z",
   "source": "G:\\SillyTavern\\gakumas-player",
   "preserved": [
     "index.html",
@@ -11,27 +11,10 @@
     "library-client.js",
     "stage-props.js"
   ],
-  "frontendAssets": 16,
+  "frontendAssets": 110,
   "changed": [
-    "mmd-dialogue-stage/gakumas-taa-velocity.js",
-    "mmd-dialogue-stage/portrait-texture-budget.js",
-    "mmd-dialogue-stage/gpu-resource-estimator.js",
-    "mmd-dialogue-stage/beat-scene-pool.js",
-    "mmd-dialogue-stage/stage-renderer.js",
-    "mmd-dialogue-stage/gakumas-post.js",
-    "mmd-dialogue-stage/gakumas-look.js",
-    "mmd-dialogue-stage/live-portrait.js",
-    "mmd-dialogue-stage/beat-player.js",
-    "mmd-dialogue-stage/beat-editor.js",
-    "mmd-dialogue-stage/gakumas-player.html",
-    "mmd-dialogue-stage/beat-editor.html",
-    "mmd-dialogue-stage/timeline-editor.html",
-    "mmd-dialogue-stage/timeline-editor.js",
-    "mmd-dialogue-stage/gakumas-scene-core.js",
-    "mmd-dialogue-stage/gakumas-scene.js",
-    "mmd-dialogue-stage/notices.json",
-    "mmd-dialogue-stage/gakumas-player/gakumas-player.js",
-    "mmd-dialogue-stage/tests/scene-post.test.mjs",
-    "mmd-dialogue-stage/tests/game-bloom.test.mjs"
+    "mmd-dialogue-stage/free-chat-tts.js",
+    "mmd-dialogue-stage/sandbox/sandbox-home.js",
+    "mmd-dialogue-stage/sandbox/sandbox-st-bridge.js"
   ]
 }

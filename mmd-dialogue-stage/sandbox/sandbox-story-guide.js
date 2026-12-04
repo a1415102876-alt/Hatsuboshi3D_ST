@@ -1,4 +1,6 @@
-import { SANDBOX_LOCATIONS, canonicalSandboxLocationId } from './sandbox-world.js?v=20261028-field-garden-v1';
+import { SANDBOX_LOCATIONS, canonicalSandboxLocationId } from './sandbox-world.js?v=20261125-scenes-v2';
+import { NIGHT_SLOT, slotIndexAtMinutes } from './sandbox-slots.js?v=20261125-calendar-v1';
+import { calendarPromptLine } from './sandbox-calendar.js?v=20261202-calendar-time-v1';
 
 export const STORY_IDOLS = Object.freeze([
   '藤田琴音', '月村手毬', '花海咲季', '紫云清夏', '葛城莉莉娅', '筱泽广',
@@ -23,9 +25,10 @@ const IDOL_ALIASES = Object.freeze({
 
 const LOCATION_IDS = new Set(SANDBOX_LOCATIONS.map((location) => location.id));
 const DAY_START = 8 * 60;
-const DAY_END = 24 * 60;
+// 夜晚不再行动，故事只排在四个时段里。
+const DAY_END = NIGHT_SLOT.start;
 const GRID = 15;
-const STORY_LIMIT = 10;
+const STORY_LIMIT = 12;
 
 function text(value, max) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -90,7 +93,9 @@ function normalizeStory(item) {
   const premise = text(item.premise || item.what, 80);
   const brief = text(item.brief || item.log, 120);
   if (idols.length < 2 || idols.length > 3 || !locationId || start == null || end == null || !premise || !brief) return null;
-  if (start < DAY_START || end > DAY_END || end - start < 30 || end - start > 90) return null;
+  if (start < DAY_START || end > DAY_END || end - start < 30 || end - start > 240) return null;
+  // 不能跨时段：结束前的最后一刻要和开始落在同一个时段。
+  if (slotIndexAtMinutes(start) !== slotIndexAtMinutes(end - 1)) return null;
   return { idols, locationId, start, end, premise, brief };
 }
 
@@ -105,9 +110,10 @@ export function parseStoryGuide(raw, { day = 1, producedIdolId = '藤田琴音' 
     if (!story) continue;
     story.idols = story.idols.filter((name) => name !== produced);
     if (story.idols.length < 2) continue;
-    const overlaps = story.idols.some((name) => booked.some((item) => item.name === name && item.start < story.end && story.start < item.end));
+    const slot = slotIndexAtMinutes(story.start);
+    const overlaps = story.idols.some((name) => booked.some((item) => item.name === name && item.slot === slot));
     if (overlaps) continue;
-    for (const name of story.idols) booked.push({ name, start: story.start, end: story.end });
+    for (const name of story.idols) booked.push({ name, slot });
     stories.push(story);
     if (stories.length >= STORY_LIMIT) break;
   }
@@ -118,10 +124,11 @@ export function storyGuidePlacements(state = {}) {
   const guide = normalizeStoryGuide(state.storyGuide, state.day);
   const placed = new Map();
   if (guide.day !== Math.max(1, Math.round(Number(state.day) || 1))) return placed;
-  const now = Math.max(0, Number(state.time?.clockMinutes) || 0);
+  const slot = slotIndexAtMinutes(Math.max(0, Number(state.time?.clockMinutes) || 0));
   const produced = canonicalStoryIdol(state.idolId) || '藤田琴音';
   for (const story of guide.stories) {
-    if (now < story.start || now >= story.end) continue;
+    // 按时段放人：时钟落在哪个时段，就用那个时段里的故事。
+    if (slotIndexAtMinutes(story.start) !== slot) continue;
     for (const name of story.idols) {
       if (name === produced || placed.has(name)) continue;
       placed.set(name, story);
@@ -133,8 +140,8 @@ export function storyGuidePlacements(state = {}) {
 export function finishedStoryBriefs(state = {}) {
   const guide = normalizeStoryGuide(state.storyGuide, state.day);
   if (guide.day !== Math.max(1, Math.round(Number(state.day) || 1))) return [];
-  const now = Math.max(0, Number(state.time?.clockMinutes) || 0);
-  return guide.stories.filter((story) => now >= story.end);
+  const slot = slotIndexAtMinutes(Math.max(0, Number(state.time?.clockMinutes) || 0));
+  return guide.stories.filter((story) => slotIndexAtMinutes(story.start) < slot);
 }
 
 export function buildStoryWitnessPrompt(state = {}) {
@@ -176,15 +183,16 @@ export function buildStoryGuidePrompt(state = {}, memoryText = '') {
     .join('\n');
   const memory = text(memoryText, 800);
   return [
-    `为第 ${day} 日写一份故事指导。这一天发生大约 10 件偶像之间的小事。`,
-    `担当是${produced}。不要把担当排进故事，她这一天跟着制作人。`,
+    `为第 ${day} 日写一份故事指导。这一天分上午、午休、放学后、傍晚四个时段，每个时段安排 2 到 3 件偶像之间的小事，一共 8 到 12 件。`,
+    calendarPromptLine(state),
+    `担当是${produced}。不要把担当排进故事，她的行程由前端安排。`,
     `可以出场的偶像：${idols.join('、')}`,
     '只能使用下面的地点 ID。',
     places,
-    '每件故事 2 到 3 人。同一个人的时间不能重叠。时间写成 08:00 这种 15 分钟一档，范围从 08:00 到 23:00，每件持续 30 到 90 分钟。',
+    '每件故事 2 到 3 人，放在一个时段里，不能跨时段：上午 08:00-12:00，午休 12:00-14:00，放学后 14:00-18:00，傍晚 18:00-21:00。start 和 end 写成 08:00 这种 15 分钟一档，至少 30 分钟。同一个人在同一个时段只能出现在一件故事里。',
     'premise 写这件事会发生什么，40到80字。brief 写制作人没有到场时记进日志的一句话，40到80字。',
     '写成新的校园日常。不要复述某一张支援卡或活动剧情的原情节。',
-    memory ? `昨天留下的记忆，避免马上和它矛盾：${memory}` : '',
+    memory ? `昨天（第 ${Math.max(1, day - 1)} 日）留下的记忆（注意里面的「明天」指的就是今天第 ${day} 日），避免马上和它矛盾：${memory}` : '',
     '只输出 JSON，不要解释。格式：{"stories":[{"idols":["花海咲季","仓本千奈"],"locationId":"dance_room","start":"10:00","end":"10:45","premise":"咲季拉着千奈加练基础步，千奈连连求饶。","brief":"舞蹈室里，咲季拉着千奈加练，千奈差点哭出来。"}]}',
   ].filter(Boolean).join('\n');
 }

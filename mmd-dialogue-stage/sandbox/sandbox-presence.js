@@ -1,11 +1,12 @@
 // Reuse the original frontend's roster, weights and seeded timetable. These
 // modules only register pure helpers; they do not load the old app or save.
-import '../../hatsu-produce-local/world/events-pool.js';
-import '../../hatsu-produce-local/world/campus-behavior.js';
-import { canonicalSandboxLocationId, getSandboxLocation, locationAreaFor } from './sandbox-world.js?v=20261028-field-garden-v1';
+import './world/events-pool.js';
+import './world/campus-behavior.js';
+import { canonicalSandboxLocationId, getSandboxLocation, locationAreaFor } from './sandbox-world.js?v=20261125-scenes-v2';
 import { idolVisible } from './sandbox-orders.js';
-import { canonicalCastIdol, mergeSandboxCampusPresence, normalizeSceneCast, sameCastIdol } from './sandbox-cast.js?v=20261028-presence-phase-v1';
-import { storyGuidePlacements } from './sandbox-story-guide.js?v=20261028-story-guide-v1';
+import { canonicalCastIdol, mergeSandboxCampusPresence, normalizeSceneCast, sameCastIdol } from './sandbox-cast.js?v=20261125-scenes-v2';
+import { storyGuidePlacements } from './sandbox-story-guide.js?v=20261125-calendar-v1';
+import { HUB_LOCATION_ID, slotIndexAtMinutes, soloFallbackSpot } from './sandbox-slots.js?v=20261125-calendar-v1';
 
 const LOCATION_IDS = Object.freeze({
   school_entrance: 'toschool', club_room: 'club_building', auditorium: 'hall_exterior',
@@ -47,6 +48,43 @@ export function resolveSandboxCampusPresence(state = {}) {
       };
     });
   return { day, minutes, slotKey, timePhase: campus.timePhase, visitors };
+}
+
+/**
+ * 担当自行活动时这个时段在哪里、在做什么。优先用原作日程；地点不在地图上
+ * （比如小卖部）或正好是家教室时，用这个时段的默认去处。
+ */
+export function producedIdolSoloSpot(state = {}) {
+  const idolName = String(state.idolId || '藤田琴音');
+  const minutes = Math.max(0, Math.min(1440, Number(state.time?.clockMinutes) || 480));
+  const slotIndex = slotIndexAtMinutes(minutes);
+  let locationId = '';
+  let activity = '';
+  try {
+    const day = Math.max(1, Math.round(Number(state.day) || 1));
+    const phase = minutes < 12 * 60 ? 'morning' : minutes < 14 * 60 ? 'midday' : minutes < 18 * 60 ? 'afternoon' : 'evening';
+    const api = globalThis.HatsuWorld?.campusBehavior;
+    const campus = api?.resolveProfileCampus({
+      idol: idolName, freeMode: { clockMinutes: minutes, postLiveDay: day },
+    }, { getPresenceSlotKey: () => `${day}@${phase}` });
+    const own = campus?.slots?.[idolName];
+    if (own) {
+      locationId = knownPlace(LOCATION_IDS[own.locationId] || own.locationId);
+      activity = String(own.publicLabel || ACTIVITY_LABELS[own.activityId] || '');
+    }
+  } catch {
+    locationId = '';
+  }
+  if (!locationId || locationId === HUB_LOCATION_ID) {
+    // 原作日程里的地点去不了时，活动说明也换成默认去处的，免得"在天台打工"。
+    return { locationId: soloFallbackSpot(slotIndex), activity: '自己安排的练习' };
+  }
+  return { locationId, activity: activity || '自己安排的时间' };
+}
+
+function producedActivityLabel(state) {
+  if (state.slotDay?.companion === 'solo') return producedIdolSoloSpot(state).activity;
+  return state.idolOrder?.mode === 'stay' ? '按约定留在这里' : '与制作人同行';
 }
 
 function knownPlace(locationId) {
@@ -153,7 +191,7 @@ export function sandboxPeopleHere(state = {}) {
     rows.unshift({
       name: String(state.idolId || '藤田琴音'),
       locationId: knownPlace(locationId),
-      activity: state.idolOrder?.mode === 'stay' ? '按约定留在这里' : '与制作人同行',
+      activity: producedActivityLabel(state),
       activityId: 'with_producer',
       isProducedIdol: true,
     });
@@ -170,7 +208,7 @@ export function sandboxIdolsHere(state = {}) {
     .filter((row) => row.name !== String(state.idolId || '藤田琴音'));
   if (idolVisible(state.idolOrder, here)) visitors.unshift({
     name: String(state.idolId || '藤田琴音'), locationId: canonicalPlace(here),
-    activity: state.idolOrder?.mode === 'stay' ? '按约定留在这里' : '与制作人同行',
+    activity: producedActivityLabel(state),
     activityId: 'with_producer', isProducedIdol: true,
   });
   return visitors;

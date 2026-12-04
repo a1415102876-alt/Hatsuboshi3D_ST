@@ -1,4 +1,4 @@
-import { resolveBeatBackgroundAsset } from '../beat-background-assets.js?v=20261007-beat-scenes-v1';
+import { resolveBeatBackgroundAsset } from '../beat-background-assets.js?v=20261108-chat-clock-v1';
 
 /**
  * Stable sandbox map locations. The background values are existing Beat aliases
@@ -19,9 +19,9 @@ export const SANDBOX_LOCATIONS = Object.freeze([
   Object.freeze({ id: 'idol_classroom', label: '偶像科教室', shortLabel: '偶像科', background: 'school-classroom-00', shot: 'medium', description: '偶像科的学园教室。', actionKinds: ['lesson', 'chat', 'explore'] }),
   Object.freeze({ id: 'idol_corridor', label: '走廊', shortLabel: '走廊', background: '3d-adv-corridor-00-00', shot: 'medium', description: '偶像科校舍的走廊。', actionKinds: ['explore', 'chat'] }),
   Object.freeze({ id: 'idol_rooftop', label: '天台', shortLabel: '天台', background: '3d-adv-rooftop-00-00', shot: 'medium', description: '偶像科校舍的天台。', actionKinds: ['explore', 'chat', 'rest'] }),
-  Object.freeze({ id: 'student_council', label: '学生会室', shortLabel: '学生会', background: '学生会室（午）', shot: 'medium', description: '处理校内事务、确认活动和委托安排。', actionKinds: ['commission', 'chat'] }),
+  Object.freeze({ id: 'student_council', label: '学生会室', shortLabel: '学生会', background: 'school-councilroom-00', shot: 'medium', description: '处理校内事务、确认活动和委托安排。', actionKinds: ['commission', 'chat'] }),
   Object.freeze({ id: 'toschool', label: '上学路', shortLabel: '上学路', background: '3d-adv-toschool-00-00', shot: 'medium', description: '从学园正门走上通学的坡道。', actionKinds: ['explore', 'chat'] }),
-  Object.freeze({ id: 'dorm_terrace', label: '宿舍', shortLabel: '宿舍', background: '3d-adv-dormterrace-00-00', shot: 'medium', description: '回到宿舍露台。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'dorm_terrace', label: '宿舍', shortLabel: '宿舍', background: '3d-adv-dormterrace-00-00', shot: 'medium', description: '宿舍门口的露台。', actionKinds: ['explore', 'chat', 'rest'] }),
   Object.freeze({ id: 'outing_street', label: '校外街道', shortLabel: '街道', background: '校外街道', shot: 'medium', description: '走到校外的市区街道。', actionKinds: ['explore', 'chat'] }),
   Object.freeze({ id: 'outing_shopping_street', label: '商店街', shortLabel: '商店街', background: '拱廊商店街', shot: 'medium', description: '在拱廊商店街闲逛。', actionKinds: ['explore', 'chat'] }),
   Object.freeze({ id: 'outing_mall', label: '购物中心', shortLabel: '商场', background: '商场入口', shot: 'medium', description: '从商场入口进去看看。', actionKinds: ['explore', 'chat'] }),
@@ -56,6 +56,22 @@ export const SANDBOX_LOCATIONS = Object.freeze([
   Object.freeze({ id: 'outing_themepark_in', label: '园内', shortLabel: '园内', background: 'outschool-themepark-in-00', shot: 'medium', description: '走进游乐园里面。', actionKinds: ['explore', 'chat'] }),
   Object.freeze({ id: 'outing_themepark_rest', label: '园内休息区', shortLabel: '休息区', background: 'outschool-themepark-picnicarea-00', shot: 'medium', description: '到游乐园的休息区坐一会儿。', actionKinds: ['explore', 'chat', 'rest'] }),
   Object.freeze({ id: 'outing_themepark_stage', label: '园内舞台', shortLabel: '园内舞台', background: 'outschool-themepark-outstage-00', shot: 'medium', description: '来到游乐园里的舞台。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'visual_room', label: '视觉训练室', shortLabel: '视觉', background: '3d-adv-visualroom-00-00', shot: 'medium', description: '在特殊教室的视觉训练室练表现、拍摄。', actionKinds: ['lesson', 'training', 'chat', 'explore'] }),
+  Object.freeze({ id: 'training_room', label: '综合训练室', shortLabel: '训练室', background: '3d-adv-trainingroom-00-00', shot: 'medium', description: '在特殊教室的综合训练室做体能练习。', actionKinds: ['training', 'chat', 'explore'] }),
+  Object.freeze({ id: 'school_library', label: '图书室', shortLabel: '图书室', background: 'school-library-00', shot: 'medium', description: '偶像科校舍的图书室，安静地看书、查资料。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'school_cafeteria', label: '食堂', shortLabel: '食堂', background: 'school-cafeteria-00', shot: 'medium', description: '学园食堂，吃饭和闲聊的地方。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'school_store', label: '小卖部', shortLabel: '小卖部', background: 'school-store-00', shot: 'medium', description: '校内小卖部，买饮料和零食。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'nurse_office', label: '保健室', shortLabel: '保健室', background: 'school-nurseoffice-00', shot: 'medium', description: '偶像科校舍的保健室。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'hall_seats', label: '观众席', shortLabel: '观众席', background: '3d-adv-seats-00-00', shot: 'medium', description: '大堂演出厅的观众席。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'hall_offstage', label: '后台', shortLabel: '后台', background: '3d-adv-offstage-00-00', shot: 'medium', description: '大堂舞台的后台，登台前后。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'hall_waiting', label: '候场室', shortLabel: '候场室', background: '3d-adv-waitingroom-00-00', shot: 'medium', description: '大堂的候场室，准备和等待。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'school_tearoom', label: '茶室', shortLabel: '茶室', background: 'school-tearoom-00', shot: 'medium', description: '部室栋里的和室茶室。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'shared_space', label: '交流空间', shortLabel: '交流区', background: '3d-adv-sharedspace-00-00', shot: 'medium', description: '宿舍楼里的公共交流空间，多人集合、闲聊。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'school_pool', label: '泳池', shortLabel: '泳池', background: 'school-pool-00', shot: 'medium', description: '运动场旁边的学园泳池。', actionKinds: ['training', 'explore', 'chat'] }),
+  Object.freeze({ id: 'dorm_common', label: '宿舍休息室', shortLabel: '休息室', background: 'dormitory-common-space-00', shot: 'medium', description: '宿舍的公共休息室。', actionKinds: ['explore', 'chat', 'rest'] }),
+  Object.freeze({ id: 'dorm_corridor', label: '宿舍走廊', shortLabel: '宿舍走廊', background: 'dormitory-corridor-00', shot: 'medium', description: '宿舍楼里的走廊。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'dorm_laundry', label: '洗衣房', shortLabel: '洗衣房', background: 'dormitory-laundry-00', shot: 'medium', description: '宿舍的洗衣房。', actionKinds: ['explore', 'chat'] }),
+  Object.freeze({ id: 'dorm_rooftop', label: '宿舍天台', shortLabel: '宿舍天台', background: 'dormitory-rooftop-00', shot: 'medium', description: '宿舍楼顶的天台。', actionKinds: ['explore', 'chat', 'rest'] }),
 ]);
 
 export const FRONT_GATE_MENU = Object.freeze({
@@ -162,10 +178,7 @@ export const LOCATION_AREAS = Object.freeze([
     button: '校内',
     prompt: '',
     openMap: 'campus',
-    memberIds: [
-      'home_classroom', 'hall_exterior', 'club_building', 'gymnasium', 'courtyard',
-      'inner_garden', 'school_ground', 'student_council', 'toschool',
-    ],
+    memberIds: ['home_classroom', 'gymnasium', 'courtyard', 'inner_garden', 'toschool'],
     places: [],
   }),
   freezeArea({
@@ -174,11 +187,12 @@ export const LOCATION_AREAS = Object.freeze([
     button: '场景',
     prompt: '选择特殊教室里的场景。',
     campus: true,
-    memberIds: ['school_entrance_hall', 'dance_room', 'vocal_room', 'broadcast_room'],
     places: [
       { id: 'hall', locationId: 'school_entrance_hall', label: '学园入口大厅' },
       { id: 'dance', locationId: 'dance_room', label: '舞蹈练习室' },
       { id: 'vocal', locationId: 'vocal_room', label: '声乐练习室' },
+      { id: 'visual', locationId: 'visual_room' },
+      { id: 'training', locationId: 'training_room' },
       { id: 'broadcast', locationId: 'broadcast_room', label: '广播室' },
     ],
   }),
@@ -188,11 +202,64 @@ export const LOCATION_AREAS = Object.freeze([
     button: '场景',
     prompt: '选择偶像科教室里的场景。',
     campus: true,
-    memberIds: ['idol_classroom', 'idol_corridor', 'idol_rooftop'],
     places: [
       { id: 'classroom', locationId: 'idol_classroom', label: '学园教室' },
       { id: 'corridor', locationId: 'idol_corridor', label: '走廊' },
       { id: 'rooftop', locationId: 'idol_rooftop', label: '天台' },
+      { id: 'library', locationId: 'school_library' },
+      { id: 'cafeteria', locationId: 'school_cafeteria' },
+      { id: 'store', locationId: 'school_store' },
+      { id: 'nurse', locationId: 'nurse_office' },
+    ],
+  }),
+  freezeArea({
+    id: 'hall',
+    label: '大堂',
+    button: '场景',
+    prompt: '选择大堂里的场景。',
+    campus: true,
+    places: [
+      { id: 'exterior', locationId: 'hall_exterior', label: '大堂外' },
+      { id: 'seats', locationId: 'hall_seats' },
+      { id: 'offstage', locationId: 'hall_offstage' },
+      { id: 'waiting', locationId: 'hall_waiting' },
+    ],
+  }),
+  freezeArea({
+    id: 'club',
+    label: '部室栋',
+    button: '场景',
+    prompt: '选择部室栋里的场景。',
+    campus: true,
+    places: [
+      { id: 'club', locationId: 'club_building', label: '部室栋' },
+      { id: 'council', locationId: 'student_council' },
+      { id: 'tearoom', locationId: 'school_tearoom' },
+    ],
+  }),
+  freezeArea({
+    id: 'ground',
+    label: '运动场',
+    button: '场景',
+    prompt: '选择运动场一带的场景。',
+    campus: true,
+    places: [
+      { id: 'ground', locationId: 'school_ground', label: '运动场' },
+      { id: 'pool', locationId: 'school_pool' },
+    ],
+  }),
+  freezeArea({
+    id: 'dorm',
+    label: '宿舍',
+    button: '场景',
+    prompt: '选择宿舍里的场景。',
+    places: [
+      { id: 'terrace', locationId: 'dorm_terrace', label: '宿舍门口' },
+      { id: 'common', locationId: 'dorm_common' },
+      { id: 'shared', locationId: 'shared_space' },
+      { id: 'corridor', locationId: 'dorm_corridor' },
+      { id: 'laundry', locationId: 'dorm_laundry' },
+      { id: 'rooftop', locationId: 'dorm_rooftop' },
     ],
   }),
 ]);
@@ -220,15 +287,21 @@ function backgroundAtTime(base, time) {
   return asset.matched && asset.time === time ? asset.name : '';
 }
 
-/** Noon from 12:00, evening from 19:00. Morning uses a morning plate when one exists. */
+/** Noon from 12:00, evening from 19:00, night from 21:00 (NIGHT_SLOT). */
 export function sandboxLocationBackground(locationOrId, minutes = 8 * 60) {
   const location = typeof locationOrId === 'string' || !locationOrId
     ? getSandboxLocation(locationOrId)
     : locationOrId;
   const base = String(location.background || '').trim().replace(/\.png$/iu, '').replace(BACKGROUND_TIME, '');
   const clock = Math.max(0, Number(minutes) || 0);
-  const slot = clock >= 19 * 60 ? 'evening' : clock >= 12 * 60 ? 'noon' : 'morning';
-  const preferred = slot === 'evening' ? ['evening', 'night'] : slot === 'morning' ? ['morning', 'noon'] : ['noon'];
+  const slot = clock >= 21 * 60 ? 'night' : clock >= 19 * 60 ? 'evening' : clock >= 12 * 60 ? 'noon' : 'morning';
+  const preferred = slot === 'night'
+    ? ['night', 'evening']
+    : slot === 'evening'
+      ? ['evening', 'night']
+      : slot === 'morning'
+        ? ['morning', 'noon']
+        : ['noon'];
   for (const time of preferred) {
     const name = backgroundAtTime(base, time);
     if (name) return name;

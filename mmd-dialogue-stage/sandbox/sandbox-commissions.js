@@ -1,3 +1,5 @@
+import { beatRules } from './sandbox-outing.js?v=20261125-calendar-v1';
+
 const TAGS = Object.freeze(['stamina', 'syngup', 'diet', 'stage', 'general']);
 const CHOICE_TIERS = Object.freeze(['pass_low', 'pass', 'perfect', 'fail']);
 const DURATION = 120;
@@ -394,70 +396,103 @@ function escapeXml(value) {
     .replaceAll('"', '&quot;');
 }
 
-export function buildCommissionScenePrompt({ idolName, day, clockLabel, slot, locationLabel, locationDescription }) {
-  return `[初星育成系统：沙盒模式 · 委托现场]
+const DEFAULT_COMMISSION_BACKGROUND = '3d-adv-classroom-00-00-noon';
 
-担当偶像：${idolName}
-当前时间：第 ${day} 日 ${clockLabel || ''}
-委托地点：${locationLabel || slot?.locationName || '委托地点'}
-地点说明：${locationDescription || '对外商业活动现场。'}
-委托标题：${slot?.title || '今日委托'}
-委托类型：${commissionTagLabel(slot?.tag)}
-委托说明：${slot?.desc || ''}
-
-请写制作人与担当偶像抵达现场、正式开始执行该商业委托的开场。
-- 这是外部商业委托现场，不是训练、课表或校园日常。
-- 需要出现主办方、工作人员、观众或品牌方等外部现场压力。
-- 先写 2 到 4 个 <beat>。每个 beat 都有 speaker、display 和 tts。担当说中文 display 与日文 tts，制作人的 tts 留空。
-- beat 后面输出一个 <choice>，里面正好 4 个 <option>。
-- 选项是制作人第一人称的现场行动，按顺序对应：保守补救、稳健执行、主动加码、冒险处理。
-- 选项不要写失败、勉强、完成、完美这些档位词。
-- 不要在本轮写委托结果、数值或结算。`;
+export function buildCommissionScenePrompt({
+  idolName,
+  day,
+  clockLabel,
+  slot,
+  locationLabel,
+  locationDescription,
+  background = '',
+  calendarLine = '',
+}) {
+  const idol = clean(idolName, 20) || '藤田琴音';
+  const scene = clean(background, 120) || DEFAULT_COMMISSION_BACKGROUND;
+  return [
+    '[HATSU_OUTPUT_MODE:BEAT_CHAT]',
+    `[初星育成系统：沙盒模式 · 委托现场]`,
+    `担当偶像：${idol}`,
+    `当前时间：第 ${day} 日 ${clockLabel || ''}`,
+    calendarLine,
+    `委托地点：${locationLabel || slot?.locationName || '委托地点'}`,
+    `地点说明：${locationDescription || '对外商业活动现场。'}`,
+    `委托标题：${slot?.title || '今日委托'}`,
+    `委托类型：${commissionTagLabel(slot?.tag)}`,
+    `委托说明：${slot?.desc || ''}`,
+    '',
+    '请写制作人与担当偶像抵达现场、正式开始执行该商业委托的开场。',
+    '- 这是外部商业委托现场，不是训练、课表或校园日常。',
+    '- 需要出现主办方、工作人员、观众或品牌方等外部现场压力。',
+    '- 先写 3 到 5 个 <beat>...</beat>。不要输出解释、Markdown 代码围栏、<dialogue> 或 <vn>。',
+    beatRules(scene, idol),
+    '- 在全部 beat 之后另起一行写一个 <choice>，里面正好 4 个 <option>。',
+    '- 选项是制作人第一人称的现场行动，按顺序对应：保守补救、稳健执行、主动加码、冒险处理。不要写失败、勉强、完成、完美这些档位词。',
+    '- 不要在本轮写委托结果、数值或结算。',
+    '<choice><option>先按原定流程稳住现场。</option><option>照约定环节推进并补足互动。</option><option>临时加一段亮点把气氛带起来。</option><option>放手临场发挥赌一次全场沸腾。</option></choice>',
+  ].filter(Boolean).join('\n');
 }
 
-export function buildCommissionSceneFallback(slot, idolName = '藤田琴音') {
+export function buildCommissionSceneFallback(slot, idolName = '藤田琴音', { background = '' } = {}) {
   const speaker = idolName === '藤田琴音' ? 'kotone' : idolName;
   const place = slot?.locationName || '委托地点';
   const title = slot?.title || '今天的委托';
+  const scene = escapeXml(clean(background, 120) || DEFAULT_COMMISSION_BACKGROUND);
   const beats = [
-    `<beat id="commission-open-1" speaker="${escapeXml(speaker)}" cue="talk" face="neutral" look="camera" position="center" shot="medium" wait="text"><display lang="zh">主办方已经在${escapeXml(place)}等着了。${escapeXml(title)}，就从这里开始。</display><tts lang="ja">現場はもう始まっている。</tts></beat>`,
-    '<beat id="commission-open-2" speaker="制作人" cue="talk" face="neutral" look="camera" position="center" shot="medium" wait="text"><display lang="zh">我在。这一段按现场的情况来处理。</display><tts lang="ja"></tts></beat>',
+    `<beat id="commission-open-1" speaker="${escapeXml(speaker)}" cue="说话" face="自然" look="camera" position="center" background="${scene}" shot="medium" wait="text"><display lang="zh">主办方已经在${escapeXml(place)}等着了。${escapeXml(title)}，就从这里开始。</display><tts lang="ja">現場はもう始まっている。</tts></beat>`,
+    `<beat id="commission-open-2" speaker="制作人" cue="idle" face="自然" look="camera" position="center" background="${scene}" shot="medium" wait="text"><display lang="zh">我在。这一段按现场的情况来处理。</display></beat>`,
   ];
   const choice = `<choice>${SCENE_FALLBACK_OPTIONS.map((option) => `<option>${escapeXml(option)}</option>`).join('')}</choice>`;
-  return { script: beats.join(''), options: [...SCENE_FALLBACK_OPTIONS], source: `${beats.join('')}${choice}` };
+  return { script: beats.join('\n'), options: [...SCENE_FALLBACK_OPTIONS], source: `${beats.join('\n')}\n${choice}` };
 }
 
-export function buildCommissionResultPrompt({ idolName, day, clockLabel, slot, tier, choiceText }) {
+export function buildCommissionResultPrompt({
+  idolName,
+  day,
+  clockLabel,
+  slot,
+  tier,
+  choiceText,
+  background = '',
+  calendarLine = '',
+}) {
+  const idol = clean(idolName, 20) || '藤田琴音';
+  const scene = clean(background, 120) || DEFAULT_COMMISSION_BACKGROUND;
   const label = commissionTierLabel(tier);
-  return `[初星育成系统：沙盒模式 · 委托收尾]
-
-担当偶像：${idolName}
-当前时间：第 ${day} 日 ${clockLabel || ''}
-委托标题：${slot?.title || '今日委托'}
-委托地点：${slot?.locationName || '委托地点'}
-委托说明：${slot?.desc || ''}
-制作人的现场选择：${choiceText || ''}
-前端结算档位：${label}
-
-前端已经完成奖励结算。请只写 2 到 4 个 <beat>，写委托现场的收尾。
-- 不要写数值、金钱、知名度或系统结算。
-- 不要再输出 choice 或 option。
-- 按「${label}」自然表现现场效果，不要把档位词原样复述。
-- 每个 beat 都有 speaker、display 和 tts。担当说中文 display 与日文 tts，制作人的 tts 留空。`;
+  return [
+    '[HATSU_OUTPUT_MODE:BEAT_CHAT]',
+    '[初星育成系统：沙盒模式 · 委托收尾]',
+    `担当偶像：${idol}`,
+    `当前时间：第 ${day} 日 ${clockLabel || ''}`,
+    calendarLine,
+    `委托标题：${slot?.title || '今日委托'}`,
+    `委托地点：${slot?.locationName || '委托地点'}`,
+    `委托说明：${slot?.desc || ''}`,
+    `制作人的现场选择：${choiceText || ''}`,
+    `前端结算档位：${label}`,
+    '',
+    '前端已经完成奖励结算。请只写 3 到 5 个 <beat>...</beat>，写委托现场的收尾。',
+    '- 不要写数值、金钱、知名度或系统结算；不要输出解释、Markdown 代码围栏、choice 或 option。',
+    `- 按「${label}」自然表现现场效果，不要把档位词原样复述。`,
+    beatRules(scene, idol),
+    '- 在全部 beat 之后另起一行写 <sns_buzz>一条现场观众或路人在初星圈发的短评（35字以内，口语自然，不要写数值）</sns_buzz>。',
+  ].filter(Boolean).join('\n');
 }
 
-export function buildCommissionResultFallback(slot, tier, idolName = '藤田琴音') {
+export function buildCommissionResultFallback(slot, tier, idolName = '藤田琴音', { background = '' } = {}) {
   const speaker = idolName === '藤田琴音' ? 'kotone' : idolName;
   const title = slot?.title || '这份委托';
+  const scene = escapeXml(clean(background, 120) || DEFAULT_COMMISSION_BACKGROUND);
   const line = tier === 'fail'
     ? '场面有点乱，不过还是把该交给主办方的部分交出去了。'
     : tier === 'perfect'
       ? '这一段比约定的还要亮。她回头看向制作人，呼吸还没完全平下来。'
       : '约定的环节做完了。现场的人开始收拾，她也终于能喘一口气。';
   return [
-    `<beat id="commission-result-1" speaker="${escapeXml(speaker)}" cue="talk" face="neutral" look="camera" position="center" shot="medium" wait="text"><display lang="zh">${escapeXml(title)}。${escapeXml(line)}</display><tts lang="ja">ここまで来られた。</tts></beat>`,
-    '<beat id="commission-result-2" speaker="制作人" cue="talk" face="neutral" look="camera" position="center" shot="medium" wait="text"><display lang="zh">今天就到这里。回去再整理。</display><tts lang="ja"></tts></beat>',
-  ].join('');
+    `<beat id="commission-result-1" speaker="${escapeXml(speaker)}" cue="说话" face="${tier === 'fail' ? '难过' : tier === 'perfect' ? '开心' : '自然'}" look="camera" position="center" background="${scene}" shot="medium" wait="text"><display lang="zh">${escapeXml(title)}。${escapeXml(line)}</display><tts lang="ja">ここまで来られた。</tts></beat>`,
+    `<beat id="commission-result-2" speaker="制作人" cue="idle" face="自然" look="camera" position="center" background="${scene}" shot="medium" wait="text"><display lang="zh">今天就到这里。回去再整理。</display></beat>`,
+  ].join('\n');
 }
 
 export function settleCommission(state, slotIndex, tier) {
