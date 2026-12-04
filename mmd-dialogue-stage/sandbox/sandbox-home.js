@@ -91,6 +91,7 @@ import {
   produceRunStarted,
 } from './sandbox-opening.js?v=20261129-bookends-v1';
 import { idolEpisode, loadIdolEpisodeScript } from './sandbox-idol-episodes.js?v=20261116-idol-episodes-v1';
+import { mountSmashGame } from './sandbox-smash.js?v=20261204-smash-v1';
 import {
   activeCommissionAt,
   buildCommissionPlanPrompt,
@@ -209,16 +210,29 @@ const bridge = {
   clear: (idolName) => localBridge.clear(idolName),
   dispose: () => localBridge.dispose(),
   async send(prompt, options) {
+    const isInlineFreeChat = String(options?.requestId || '').startsWith('beat-chat-') || options?.quiet === true;
     const payload = await aiQueue.run(
-      () => (stBridge
-        ? stBridge.sendPrimaryPrompt(prompt, {
+      async () => {
+        if (stBridge && isInlineFreeChat) {
+          const text = await stBridge.sendQuietPrompt(prompt, {
+            system: options?.systemPrompt || options?.system || '',
+            timeoutMs: options?.timeoutMs,
+          });
+          return { ok: true, requestId: options?.requestId || '', text, rawText: text };
+        }
+        if (stBridge) {
+          const res = await stBridge.sendPrimaryPrompt(prompt, {
             ...options,
             userSummary: options?.userSummary || buildStUserSummary(prompt, options?.label || '剧情互动'),
             system: options?.systemPrompt || options?.system || '',
-          })
-        : localBridge.send(prompt, options)),
-      { foreground: true, label: options?.label || '对话' },
+          });
+          return { ...res, requestId: options?.requestId || res?.requestId || '' };
+        }
+        return localBridge.send(prompt, options);
+      },
+      { foreground: true, label: options?.label || (isInlineFreeChat ? '主页闲聊' : '对话') },
     );
+    if (isInlineFreeChat) return payload;
     const raw = payload?.rawText || payload?.text || '';
     const idolHere = idolVisible(state?.idolOrder, state?.currentLocationId);
     let next = idolHere ? applyAffinityDelta(state, parseAffinityDelta(raw, state?.idolId || '藤田琴音')).state : state;
@@ -319,6 +333,16 @@ function applyStageCamera(mode, locationId = state?.currentLocationId) {
   app.fixedPresentation = app.baseFixedPresentation;
   app.fixedCameraOptions = sandboxLocationCameraOptions(locationId);
 }
+const rawSetChatControlsDisabled = app.setChatControlsDisabled.bind(app);
+app.setChatControlsDisabled = (disabled) => {
+  rawSetChatControlsDisabled(disabled);
+  if (!disabled) syncHomeChatLock();
+};
+const rawSendChatMessage = app.sendChatMessage.bind(app);
+app.sendChatMessage = (value, options) => {
+  if (!isHomeFreeChatAllowed()) return Promise.resolve(false);
+  return rawSendChatMessage(value, options);
+};
 app.prepareInlineChatStage = () => applyStageCamera('chat');
 app.idolPresent = () => idolVisible(state?.idolOrder, state?.currentLocationId);
 app.companyPresent = () => sandboxPeopleHere(state).some((person) => !person.isProducedIdol);
@@ -2276,45 +2300,32 @@ async function wearShopOutfit(id) {
   });
 }
 
-/** 公寓对战的小游戏：每回合选一招，先赢两局。返回 rounds。 */
+/** 公寓对战的小游戏：初星大乱斗（2-Stock 平台格斗），返回与 CONSOLE_GAME 兼容的 rounds。 */
 function runConsoleGame() {
   const dialog = field('sandboxGameDialog');
   const idol = producedShortLabel();
-  const seed = `${state.idolId}|${state.day}|${slotRunActive() ? slotDayNow().slotIndex : state.time.clockMinutes}`;
-  let rounds = [];
   return new Promise((resolve) => {
-    const draw = () => {
-      const score = gameScore(rounds);
-      const last = rounds.at(-1);
-      const lastText = last
-        ? `你出了${gameMove(last.player).label}，${idol}出了${gameMove(last.idol).label}——${last.result === 'win' ? '你赢了这回合！' : last.result === 'lose' ? `${idol}赢了这回合！` : '平手！'}`
-        : `${idol}握着手柄跃跃欲试：「这次绝对不会输给制作人！」`;
-      const final = score.done ? (score.result === 'win' ? '你赢了这场对战！' : score.result === 'lose' ? `${idol}赢了这场对战！` : '这场打平了！') : '';
-      dialog.innerHTML = `
-        <header><small>${escapeHtml(CONSOLE_GAME.title)}</small><h2 id="sandboxGameTitle">先赢 ${CONSOLE_GAME.winsNeeded} 局</h2></header>
-        <div class="sandbox-game-score"><span><small>制作人</small><b>${score.playerWins}</b></span><i>VS</i><span><small>${escapeHtml(idol)}</small><b>${score.idolWins}</b></span></div>
-        <p class="sandbox-game-log${last ? ` is-${last.result}` : ''}">${escapeHtml(lastText)}</p>
-        ${final ? `<p class="sandbox-game-final">${escapeHtml(final)}</p><button type="button" class="sandbox-game-done" data-game-done>结束对战</button>`
-          : `<div class="sandbox-game-moves">${CONSOLE_GAME.moves.map((move) => `<button type="button" data-game-move="${move.id}"><strong>${escapeHtml(move.label)}</strong><small>${escapeHtml(move.hint)}</small></button>`).join('')}</div>
-             <p class="sandbox-game-tip">进攻克投技，投技克防守，防守克进攻。第 ${rounds.length + 1} 回合 / 最多 ${CONSOLE_GAME.maxRounds} 回合</p>`}`;
-    };
-    const onClick = (event) => {
-      const button = event.target.closest('button');
-      if (!button) return;
-      if (button.dataset.gameMove) {
-        rounds = playGameRound(rounds, button.dataset.gameMove, state.idolId, seed);
-        draw();
-      } else if (button.dataset.gameDone !== undefined) {
-        dialog.removeEventListener('click', onClick);
-        dialog.removeEventListener('cancel', onCancel);
-        dialog.close();
-        resolve(rounds);
-      }
-    };
+    dialog.classList.add('is-smash-dialog');
+    dialog.innerHTML = '<div id="sandboxSmashMount"></div>';
+    const mountEl = dialog.querySelector('#sandboxSmashMount');
     const onCancel = (event) => event.preventDefault();
-    dialog.addEventListener('click', onClick);
     dialog.addEventListener('cancel', onCancel);
-    draw();
+    pauseSandboxStageForLive();
+    const instance = mountSmashGame(mountEl, {
+      idolId: state.idolId,
+      idolLabel: idol,
+      stocks: CONSOLE_GAME.winsNeeded || 2,
+      assetBase: './assets/smash/',
+      allowIdolSelect: false,
+      onFinish: (rounds) => {
+        instance?.destroy?.();
+        dialog.removeEventListener('cancel', onCancel);
+        dialog.classList.remove('is-smash-dialog');
+        dialog.close();
+        resumeSandboxStageAfterLive();
+        resolve(rounds);
+      },
+    });
     dialog.showModal();
   });
 }
@@ -3904,6 +3915,62 @@ function renderSlotUi() {
   renderOutingCard(busy, homeView);
   renderDebutCard(busy, homeView);
   renderMisuzuSkipCard(busy, homeView);
+  syncHomeChatLock();
+}
+
+function isHomeFreeChatAllowed() {
+  if (!state || !produceRunStarted(state)) return false;
+  const homeView = panelKind === 'home' || panelKind === 'chat';
+  if (!homeView) return false;
+  const busy = Boolean(
+    app.chatState?.pending
+    || app.state?.playing
+    || app.resourceLoadingActive
+    || slotBusy
+    || sideSceneBusy
+    || commissionSceneRequest
+    || orderBusy
+    || outingBusy
+    || milestoneBusy
+    || issueSceneBusy
+    || farewellBusy
+    || bondBusy
+    || shopBusy,
+  );
+  if (busy) return false;
+  const hereId = getSandboxLocation(state.currentLocationId).id;
+  if (hereId !== HUB_LOCATION_ID) return false;
+  if (slotRunActive()) {
+    const day = slotDayNow();
+    if (day.slotIndex >= NIGHT_INDEX || day.phase !== 'choose') return false;
+  }
+  return idolVisible(state?.idolOrder, state?.currentLocationId);
+}
+
+function syncHomeChatLock() {
+  const input = field('chatInput');
+  const sendBtn = field('sendChatBtn');
+  const suggestBtn = field('sandboxSuggestBtn');
+  const suggestPanel = field('sandboxSuggestPanel');
+  const allowed = isHomeFreeChatAllowed();
+  if (input) {
+    input.disabled = !allowed;
+    if (allowed) {
+      input.placeholder = `和${state?.idolId || '担当'}聊聊天（不计入楼层）`;
+      input.setAttribute('aria-label', '在主页和担当闲聊');
+    } else {
+      input.placeholder = app.chatState?.pending
+        ? `${producedShortLabel()}正在回复…`
+        : '仅在主页未选择行动时可和担当闲聊';
+      input.setAttribute('aria-label', '输入框已锁定');
+    }
+  }
+  if (sendBtn) sendBtn.disabled = !allowed;
+  if (suggestBtn) suggestBtn.disabled = !allowed;
+  if (!allowed && suggestPanel && !suggestPanel.hidden) {
+    suggestPanel.hidden = true;
+    suggestBtn?.setAttribute('aria-expanded', 'false');
+  }
 }
 
 function slotNavMessage(day) {
@@ -4793,15 +4860,9 @@ function render() {
     button.classList.toggle('is-disabled', growth);
   });
   if (!field('sandboxProduceBoard')?.hidden) renderProduceBoard();
-  const composer = field('chatInput');
-  const idolHere = idolVisible(state?.idolOrder, state?.currentLocationId);
-  if (composer && !app.chatState?.pending) {
-    composer.disabled = false;
-    composer.placeholder = idolHere ? `和${snapshot.idolId}说点什么` : '写下自己的行动';
-    composer.setAttribute('aria-label', idolHere ? '对偶像说' : '自己的行动');
-  }
   renderSuggestedActions();
   renderSlotUi();
+  syncHomeChatLock();
   renderRetryBar();
   renderIssueBanner();
   if (panelKind === 'journal') renderJournalPanel();
@@ -6061,6 +6122,7 @@ function syncInlineChat() {
   app.chatContext = () => [
     buildSandboxAiContext(state, { locationLabel: location?.label || '', soloAction: !idolHere }),
     idolHere ? produceOpeningContext(state) : '',
+    '【主页闲聊】现在在主页等待选择行动，和制作人轻松聊 1 到 3 句 <beat> 即可。不要推进时间、不要换场景、不要让其他偶像出场，也不要输出任何标记。',
     restHoursActive() ? restHourPrompt(state, { present: idolHere || sandboxPeopleHere(state).some((person) => !person.isProducedIdol) }) : '',
   ].filter(Boolean).join('\n\n');
 }
