@@ -282,7 +282,7 @@ export function beatRules(background, speaker, scenes = []) {
     : `background 固定为 ${current}。`;
   return [
     sceneRule,
-    '每个 <beat> 都有 speaker、display；偶像的 beat 再写日语 tts。制作人的 beat 不写 tts。',
+    '每个 <beat> 都有 speaker、display；偶像的 beat 再写日语 tts。制作人的 beat 不写 tts。<tts lang="ja"> 里只写角色真正开口说出的口语台词，不要把括号内的动作、神态、心理或旁白描写写进 tts。',
     `样例：<beat speaker="${speaker}" cue="说话" face="高兴" look="camera" position="center" background="${current}" shot="medium"><display lang="zh">中文台词</display><tts lang="ja">日本語の台詞</tts></beat>`,
   ].join('\n');
 }

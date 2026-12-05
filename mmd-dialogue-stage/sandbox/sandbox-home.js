@@ -194,6 +194,64 @@ const localBridge = createLocalChatBridge({
     state = writeSandboxSave({ ...state, chatHistory: history });
   },
 });
+function extractReplySummaryForMemory(rawText) {
+  const source = String(rawText || '')
+    .replace(/<tts\b[^>]*>[\s\S]*?<\/tts>/gi, '')
+    .replace(/<relationship_update>[\s\S]*?<\/relationship_update>/gi, '')
+    .replace(/<scene_cast>[\s\S]*?<\/scene_cast>/gi, '')
+    .replace(/<choice>[\s\S]*?<\/choice>/gi, '')
+    .replace(/<outing_summary>[\s\S]*?<\/outing_summary>/gi, '');
+  const parts = [];
+  const re = /<beat\b[^>]*>([\s\S]*?)<\/beat>/gi;
+  let m;
+  while ((m = re.exec(source))) {
+    const clean = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    if (clean) parts.push(clean);
+  }
+  const text = (parts.length ? parts.join(' ') : source.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+  return text.slice(0, 240);
+}
+
+function rememberStDialogue(userText, rawReply) {
+  if (!stBridge || !state) return;
+  const replyText = extractReplySummaryForMemory(rawReply);
+  const userLine = String(userText || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  if (!replyText && !userLine) return;
+  const additions = [];
+  if (userLine) {
+    additions.push({
+      day: state.day,
+      idolId: state.idolId,
+      role: 'user',
+      text: userLine,
+      content: userLine,
+      label: '制作人',
+    });
+  }
+  if (replyText) {
+    additions.push({
+      day: state.day,
+      idolId: state.idolId,
+      role: 'assistant',
+      text: replyText,
+      content: replyText,
+      label: producedShortLabel(),
+    });
+  }
+  state = writeSandboxSave({
+    ...state,
+    chatHistory: [...(state.chatHistory || []), ...additions].slice(-120),
+  });
+}
+
+function recentDayMemoriesText(limit = 7) {
+  return (state?.dayMemories || [])
+    .filter((item) => item?.text && Number(item.day) < Number(state?.day || 9999))
+    .slice(-limit)
+    .map((item) => `第${item.day}日：${item.text}`)
+    .join('；');
+}
+
 function buildStUserSummary(prompt, label = '') {
   const day = Math.max(1, Number(state?.day) || 1);
   const place = getSandboxLocation(state?.currentLocationId || 'idol_classroom')?.label || '学园';
@@ -225,11 +283,13 @@ const bridge = {
           return { ok: true, requestId: options?.requestId || '', text, rawText: text };
         }
         if (stBridge) {
+          const userSummary = options?.userSummary || buildStUserSummary(prompt, options?.label || '剧情互动');
           const res = await stBridge.sendPrimaryPrompt(prompt, {
             ...options,
-            userSummary: options?.userSummary || buildStUserSummary(prompt, options?.label || '剧情互动'),
+            userSummary,
             system: options?.systemPrompt || options?.system || '',
           });
+          rememberStDialogue(userSummary, res?.rawText || res?.text || '');
           return { ...res, requestId: options?.requestId || res?.requestId || '' };
         }
         return localBridge.send(prompt, options);
@@ -657,7 +717,7 @@ let eventPlanRequest = null;
 let eventPlanMessage = '';
 
 function eventPlanContext(current) {
-  const memories = (current.dayMemories || []).slice(-3).map((item) => `第${item.day}日：${item.text}`);
+  const memories = (current.dayMemories || []).slice(-7).map((item) => `第${item.day}日：${item.text}`);
   const quests = getQuestStatusSummary(current).map((quest) => `${quest.title} ${quest.progress}/${quest.target}`);
   const places = listSandboxLocations().map((location) => ({
     id: location.id,
@@ -1670,15 +1730,17 @@ async function requestSceneBeat(prompt, {
       const options = { system };
       if (Number(maxTokens) > 0) options.maxTokens = Number(maxTokens);
       if (label) options.label = label;
+      const stUserSummary = stBridge ? buildStUserSummary(prompt, label || '场景演出') : '';
       const reply = stBridge
         ? (await aiQueue.run(
             () => stBridge.sendPrimaryPrompt(prompt, {
               system,
-              userSummary: buildStUserSummary(prompt, label || '场景演出'),
+              userSummary: stUserSummary,
             }),
             { foreground: true, label: label || '演出' },
           ))?.rawText || ''
         : await requestSandboxCompletionForeground(prompt, options);
+      if (stBridge && reply) rememberStDialogue(stUserSummary, reply);
       const extracted = typeof extract === 'function' ? extract(reply) : null;
       const rawScript = extracted && typeof extracted === 'object' && 'script' in extracted ? extracted.script : reply;
       const normalized = normalizeChatReply(rawScript, { preserveBackground: true, preserveStaging: true });
@@ -2907,7 +2969,7 @@ async function playMisuzuSkipFoundScene({ fallback = false } = {}) {
     const minutes = state.time?.clockMinutes;
     const group = sceneGroupFor(state.currentLocationId);
     const scenes = sceneChoices(group, minutes);
-    const memory = state.dayMemories?.slice(-2).map((item) => `第${item.day}日：${item.text}`).join('；') || '';
+    const memory = recentDayMemoriesText(7);
     const written = fallback
       ? { ok: true, script: buildMisuzuSkipFoundFallback(state, skipInfo, { background: state.currentBackground }) }
       : await writeOutingScene(buildMisuzuSkipFoundPrompt(state, skipInfo, {
@@ -2995,7 +3057,7 @@ async function resolveMisuzuSkipChoice(choiceId, { fallback = false } = {}) {
     const minutes = state.time?.clockMinutes;
     const group = sceneGroupFor(state.currentLocationId);
     const scenes = sceneChoices(group, minutes);
-    const memory = state.dayMemories?.slice(-2).map((item) => `第${item.day}日：${item.text}`).join('；') || '';
+    const memory = recentDayMemoriesText(7);
     const written = fallback
       ? { ok: true, script: buildMisuzuSkipChoiceFallback(state, skipInfo, choice.id, { background: state.currentBackground }) }
       : await writeOutingScene(buildMisuzuSkipChoicePrompt(state, skipInfo, choice.id, {
@@ -3045,7 +3107,7 @@ async function playMisuzuIntrusionEvent({ fallback = false } = {}) {
   try {
     const group = sceneGroupFor(NIGHT_LOCATION_ID);
     const scenes = sceneChoices(group, 21 * 60);
-    const memory = state.dayMemories?.slice(-2).map((item) => `第${item.day}日：${item.text}`).join('；') || '';
+    const memory = recentDayMemoriesText(7);
     const written = fallback
       ? { ok: true, script: buildMisuzuIntrusionFallback(state, { background: state.currentBackground }) }
       : await writeOutingScene(buildMisuzuIntrusionPrompt(state, {
@@ -4230,7 +4292,7 @@ function outingContext(outing) {
   return {
     background: state.currentBackground,
     slotLabel: slotAt(outing.slotIndex).label,
-    memory: (state.dayMemories || []).at(-1)?.text || '',
+    memory: recentDayMemoriesText(7),
     scenes,
     whereabouts,
     goal: [
