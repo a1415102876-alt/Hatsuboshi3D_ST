@@ -256,7 +256,8 @@ export class BeatPlayerApp {
 
         this.elements.stop?.addEventListener('click', () => this.stop());
         this.elements.auto?.addEventListener('change', () => {
-            if (this.state.playing && this.state.current >= 0) this.scheduleNext();
+            if (!this.elements.auto.checked) this.clearTimer();
+            else if (this.state.playing && this.state.current >= 0) this.scheduleNext();
         });
     }
 

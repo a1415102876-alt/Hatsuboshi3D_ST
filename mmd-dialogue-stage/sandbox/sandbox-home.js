@@ -116,7 +116,7 @@ import {
 import { closeSideStoryDay, combineRewards, settleSideStory, sideStoryAt, triggerSideStory, refreshSideStoryClock } from './sandbox-side-story.js?v=20261125-calendar-v1';
 import {
   OUTING_TONES, applyOutingRewards, buildOutingEndingPrompt, buildOutingFallbackScene, buildOutingOpeningPrompt, buildOutingTurnPrompt,
-  computeOutingRewards, createOuting, formatOutingReward, parseOutingChoices, parseOutingSummary, pickOutingChoice, recordOutingScene, summarizeBeats,
+  computeOutingRewards, createOuting, formatOutingReward, parseOutingChoices, parseOutingSummary, pickOutingChoice, pickOutingCustomChoice, recordOutingScene, summarizeBeats,
 } from './sandbox-outing.js?v=20261125-calendar-v1';
 import { applySideStoryClueText, buildSideStoryCluePrompt, buildSideStorySceneFallback, buildSideStoryScenePrompt, formatSideStoryReward, planSideStoryBoard, sideStoryCompanionBonus, sideStoryFeedKeys, sideStoryPhoneFeed } from './sandbox-side-story-plan.js?v=20261125-calendar-v1';
 import { buildSandboxFirstLivePrompt, buildSandboxPlanPrompt, normalizeSandboxFirstLiveReply, normalizeSandboxPlanReply } from './sandbox-ai.js?v=20261125-calendar-v1';
@@ -211,10 +211,13 @@ const bridge = {
   clear: (idolName) => localBridge.clear(idolName),
   dispose: () => localBridge.dispose(),
   async send(prompt, options) {
-    const isInlineFreeChat = String(options?.requestId || '').startsWith('beat-chat-') || options?.quiet === true;
+    // 休息日的对话推进每小时日程，属于正式剧情（写楼层、结算好感与时间）；
+    // 仅普通工作日主页未选行动时的闲聊走静默通道（不计入楼层）。
+    const isQuietHomeChat = options?.quiet === true
+      || (String(options?.requestId || '').startsWith('beat-chat-') && !restHoursActive());
     const payload = await aiQueue.run(
       async () => {
-        if (stBridge && isInlineFreeChat) {
+        if (stBridge && isQuietHomeChat) {
           const text = await stBridge.sendQuietPrompt(prompt, {
             system: options?.systemPrompt || options?.system || '',
             timeoutMs: options?.timeoutMs,
@@ -231,9 +234,9 @@ const bridge = {
         }
         return localBridge.send(prompt, options);
       },
-      { foreground: true, label: options?.label || (isInlineFreeChat ? '主页闲聊' : '对话') },
+      { foreground: true, label: options?.label || (isQuietHomeChat ? '主页闲聊' : '对话') },
     );
-    if (isInlineFreeChat) return payload;
+    if (isQuietHomeChat) return payload;
     const raw = payload?.rawText || payload?.text || '';
     const idolHere = idolVisible(state?.idolOrder, state?.currentLocationId);
     let next = idolHere ? applyAffinityDelta(state, parseAffinityDelta(raw, state?.idolId || '藤田琴音')).state : state;
@@ -341,6 +344,13 @@ app.setChatControlsDisabled = (disabled) => {
 };
 const rawSendChatMessage = app.sendChatMessage.bind(app);
 app.sendChatMessage = (value, options) => {
+  if (isOutingChoiceActive()) {
+    const customText = String(value || '').trim();
+    if (!customText) return Promise.resolve(false);
+    if (app.elements?.chatInput) app.elements.chatInput.value = '';
+    void chooseOutingOption(customText);
+    return Promise.resolve(true);
+  }
   if (!isHomeFreeChatAllowed()) return Promise.resolve(false);
   return rawSendChatMessage(value, options);
 };
@@ -2063,8 +2073,10 @@ function prepareGreeting({ retry = false, fallback = false } = {}) {
   });
 }
 
+let openingPlaybackBusy = false;
+
 function stageBusy() {
-  return Boolean(app.chatState?.pending || slotBusy || sideSceneBusy || commissionSceneRequest || orderBusy || outingBusy || milestoneBusy || debutFlow?.phase === 'live_playing' || issueSceneBusy || farewellBusy || bondBusy || shopBusy);
+  return Boolean(app.chatState?.pending || openingPlaybackBusy || slotBusy || sideSceneBusy || commissionSceneRequest || orderBusy || outingBusy || milestoneBusy || debutFlow?.phase === 'live_playing' || issueSceneBusy || farewellBusy || bondBusy || shopBusy);
 }
 
 /** 早上的问候写好了：等玩家回到主页、没有别的演出时再播；失败则显示重试条。 */
@@ -4005,6 +4017,8 @@ function isHomeFreeChatAllowed() {
     || shopBusy,
   );
   if (busy) return false;
+  // 休息日（10:00–20:00 每轮对话推进 1 小时）：移动到任意地点都开放自由对话与选项。
+  if (restHoursActive()) return true;
   const hereId = getSandboxLocation(state.currentLocationId).id;
   if (hereId !== HUB_LOCATION_ID) return false;
   if (slotRunActive()) {
@@ -4014,12 +4028,39 @@ function isHomeFreeChatAllowed() {
   return idolVisible(state?.idolOrder, state?.currentLocationId);
 }
 
+function isOutingChoiceActive() {
+  const outing = state?.outing;
+  if (!outing || !slotRunActive()) return false;
+  const waiting = (outing.stage === 'choice1' || outing.stage === 'choice2') && outing.options.length === 3;
+  const here = sameSceneGroup(state.currentLocationId, outing.locationId);
+  const homeView = panelKind === 'home' || panelKind === 'chat';
+  if (!waiting || !here || !homeView) return false;
+  const busy = Boolean(
+    app.chatState?.pending
+    || app.state?.playing
+    || app.resourceLoadingActive
+    || slotBusy
+    || sideSceneBusy
+    || commissionSceneRequest
+    || orderBusy
+    || outingBusy
+    || milestoneBusy
+    || issueSceneBusy
+    || farewellBusy
+    || bondBusy
+    || shopBusy,
+  );
+  return !busy;
+}
+
 function syncHomeChatLock() {
   const input = field('chatInput');
   const sendBtn = field('sendChatBtn');
   const suggestBtn = field('sandboxSuggestBtn');
   const suggestPanel = field('sandboxSuggestPanel');
   const allowed = isHomeFreeChatAllowed();
+  const outingChoiceActive = isOutingChoiceActive();
+  const inputAllowed = allowed || outingChoiceActive;
   const hasCommissionChoices = Boolean(
     state?.commissions?.pending
     && Array.isArray(state.commissions.pending.options)
@@ -4028,10 +4069,21 @@ function syncHomeChatLock() {
   );
   const suggestAllowed = allowed || hasCommissionChoices;
   if (input) {
-    input.disabled = !allowed;
-    if (allowed) {
-      input.placeholder = `和${state?.idolId || '担当'}聊聊天（不计入楼层）`;
-      input.setAttribute('aria-label', '在主页和担当闲聊');
+    input.disabled = !inputAllowed;
+    if (outingChoiceActive) {
+      input.placeholder = '也可以直接写下你的自定义行动，按发送推进剧情…';
+      input.setAttribute('aria-label', '自定义选项行动');
+    } else if (allowed) {
+      if (restHoursActive()) {
+        const idolHere = idolVisible(state?.idolOrder, state?.currentLocationId);
+        input.placeholder = idolHere
+          ? `休息日 · 和${state?.idolId || '担当'}说点什么（每轮推进 1 小时）`
+          : '休息日 · 写下你想做的事（每轮推进 1 小时）';
+        input.setAttribute('aria-label', '休息日自由对话');
+      } else {
+        input.placeholder = `和${state?.idolId || '担当'}聊聊天（不计入楼层）`;
+        input.setAttribute('aria-label', '在主页和担当闲聊');
+      }
     } else {
       input.placeholder = app.chatState?.pending
         ? `${producedShortLabel()}正在回复…`
@@ -4041,7 +4093,7 @@ function syncHomeChatLock() {
       input.setAttribute('aria-label', '输入框已锁定');
     }
   }
-  if (sendBtn) sendBtn.disabled = !allowed;
+  if (sendBtn) sendBtn.disabled = !inputAllowed;
   if (suggestBtn) suggestBtn.disabled = !suggestAllowed;
   if (!suggestAllowed && suggestPanel && !suggestPanel.hidden) {
     suggestPanel.hidden = true;
@@ -4427,10 +4479,12 @@ async function playOutingScene(kind) {
   if (state.outing?.locationId === outing.locationId) moveWithinScenes(confined.lastLocationId);
 }
 
-/** 玩家选了一项。第二次选择后马上结算奖励，再让 AI 写结局。 */
-async function chooseOutingOption(index) {
+/** 玩家选了一项（或通过下方输入框自定义行动）。第二次选择后马上结算奖励，再让 AI 写结局。 */
+async function chooseOutingOption(choiceOrIndex) {
   if (outingBusy || app.chatState.pending) return;
-  const result = pickOutingChoice(state.outing, index);
+  const result = typeof choiceOrIndex === 'string'
+    ? pickOutingCustomChoice(state.outing, choiceOrIndex)
+    : pickOutingChoice(state.outing, choiceOrIndex);
   if (!result.ok) return;
   let next = { ...state, outing: result.outing };
   if (result.next === 'ending') {
@@ -4527,7 +4581,7 @@ function renderOutingCard(busy, homeView) {
   const key = [eyebrow, title, buttons].join('|');
   if (key === outingCardKey) return;
   outingCardKey = key;
-  card.innerHTML = `<header><small>${escapeHtml(eyebrow)}</small><h3>${escapeHtml(title)}</h3></header><div class="sandbox-slot-options">${buttons}</div>`;
+  card.innerHTML = `<header><small>${escapeHtml(eyebrow)}</small><h3>${escapeHtml(title)}</h3></header><div class="sandbox-slot-options">${buttons}</div><p class="sandbox-outing-custom-hint" style="margin:6px 2px 0;font-size:12px;color:rgba(74,56,42,.74);">也可以直接在下方输入框写下自定义行动并发送</p>`;
 }
 
 let dayMemoryRequest = null;
@@ -4811,7 +4865,7 @@ function followLocationClock() {
   state = writeSandboxSave(next);
   syncInlineChat();
   const script = app.elements?.script?.value || '';
-  if (previous && script.includes(previous) && !app.chatState?.pending) {
+  if (previous && script.includes(previous) && !app.chatState?.pending && !openingPlaybackBusy && !app.state?.playing && !app.resourceLoadingActive) {
     app.elements.script.value = script.split(previous).join(state.currentBackground);
     app.compile();
   }
@@ -5600,8 +5654,11 @@ function waitUntilPlaybackSettles() {
       }
       if (sawPlaying && !app.state.playing) return resolve();
       if (preloadDone && !preloadReady && !app.resourceLoadingActive) return resolve();
-      const elapsed = Date.now() - phaseStart;
-      if (!app.resourceLoadingActive && elapsed > 90000) return resolve();
+      // 玩家手动逐句阅读（未开自动播放）时不设硬超时，避免第一话或长剧情中途被强行打断回教室。
+      // 仅在预加载已结束但始终没能进入播放态时兜底退出，防止死等。
+      if (!sawPlaying && preloadDone && !app.resourceLoadingActive && Date.now() - phaseStart > 15000) {
+        return resolve();
+      }
       setTimeout(tick, 200);
     };
     setTimeout(tick, 200);
@@ -5609,8 +5666,6 @@ function waitUntilPlaybackSettles() {
 }
 
 async function playReplyScript(script) {
-  const previousAuto = app.elements.auto?.checked;
-  if (app.elements.auto) app.elements.auto.checked = true;
   applyStageCamera('chat');
   app.stop();
   app.chatState.active = true;
@@ -5620,11 +5675,7 @@ async function playReplyScript(script) {
   showPanel('home');
   document.querySelector('.sandbox-story-chrome')?.classList.add('is-visible');
   app.compile();
-  try {
-    await waitUntilPlaybackSettles();
-  } finally {
-    if (app.elements.auto) app.elements.auto.checked = previousAuto !== false;
-  }
+  await waitUntilPlaybackSettles();
 }
 
 async function playArrivalTalk(location, arrival, { fallback = false } = {}) {
@@ -6198,8 +6249,9 @@ function syncInlineChat() {
   app.chatContext = () => [
     buildSandboxAiContext(state, { locationLabel: location?.label || '', soloAction: !idolHere }),
     idolHere ? produceOpeningContext(state) : '',
-    '【主页闲聊】现在在主页等待选择行动，和制作人轻松聊 1 到 3 句 <beat> 即可。不要推进时间、不要换场景、不要让其他偶像出场，也不要输出任何标记。',
-    restHoursActive() ? restHourPrompt(state, { present: idolHere || sandboxPeopleHere(state).some((person) => !person.isProducedIdol) }) : '',
+    restHoursActive()
+      ? restHourPrompt(state, { present: idolHere || sandboxPeopleHere(state).some((person) => !person.isProducedIdol) })
+      : '【主页闲聊】现在在主页等待选择行动，和制作人轻松聊 1 到 3 句 <beat> 即可。不要推进时间、不要换场景、不要让其他偶像出场，也不要输出任何标记。',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -6271,6 +6323,7 @@ async function playProduceOpening() {
   hideRetryBar('opening');
   rememberSuggestedActions([]);
   deferEventOpening = true;
+  openingPlaybackBusy = true;
   if (button) button.disabled = true;
   app.stop();
   app.chatState.pending = true;
@@ -6308,8 +6361,6 @@ async function playProduceOpening() {
     if (!normalized?.ok) throw new Error(normalized?.error || '第一话没有写成可播放的 Beat。');
     state = writeSandboxSave(markProduceOpeningSeen(state));
     syncInlineChat();
-    const previousAuto = app.elements.auto?.checked;
-    if (app.elements.auto) app.elements.auto.checked = true;
     app.chatState.active = true;
     app.chatState.introPending = false;
     app.chatState.idolKey = producedChatKey();
@@ -6318,11 +6369,7 @@ async function playProduceOpening() {
     document.querySelector('.sandbox-story-chrome')?.classList.add('is-visible');
     applyStageCamera('story');
     app.compile();
-    try {
-      await waitUntilPlaybackSettles();
-    } finally {
-      if (app.elements.auto) app.elements.auto.checked = previousAuto !== false;
-    }
+    await waitUntilPlaybackSettles();
     played = true;
   } catch (error) {
     const message = `第一话没写成：${describeGenerationFailure(error)}`;
@@ -6336,6 +6383,7 @@ async function playProduceOpening() {
     app.chatState.pending = false;
     app.setChatControlsDisabled(false);
     if (button) button.disabled = false;
+    openingPlaybackBusy = false;
     deferEventOpening = false;
     renderRetryBar();
   }

@@ -181,6 +181,20 @@ export function pickOutingChoice(outing, index) {
   };
 }
 
+/** 玩家在三选一剧情时通过下方输入框自定义行动，按体贴/均衡档结算奖励并继续推进剧情。 */
+export function pickOutingCustomChoice(outing, customText) {
+  if (!outing || (outing.stage !== 'choice1' && outing.stage !== 'choice2')) return { ok: false, outing };
+  const text = String(customText || '').trim().slice(0, 160);
+  if (!text) return { ok: false, outing };
+  const picks = [...outing.picks, { tone: OUTING_TONES[0].id, text }].slice(0, 2);
+  const next = outing.stage === 'choice1' ? 'turn' : 'ending';
+  return {
+    ok: true,
+    next,
+    outing: { ...outing, picks, options: [], stage: next },
+  };
+}
+
 /**
  * 按两次做法结算。格式和支线奖励一样（produced/bond/coins/fame），另带 stress。
  * 担当不在场时，"认真"换成知名度；没人在场时，"体贴"只减压力。
