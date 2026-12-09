@@ -3383,6 +3383,8 @@ ${outputContract("请写 500 字以内的完整收尾场景，一次写完，不
 
       const savedMuted = localStorage.getItem("hatsuProduceBgmMuted");
       if (savedMuted !== null) this.muted = savedMuted === "true";
+      // 酒馆里每次进入先静音，避免沿用以前记下的“播放中”。
+      if (isSillyTavernHost()) this.muted = true;
 
       this.initialized = true;
       console.log("[BgmManager] Initialized with volume:", this.volume, "muted:", this.muted);
@@ -3505,6 +3507,7 @@ ${outputContract("请写 500 字以内的完整收尾场景，一次写完，不
       if (this.currentAudio) {
         this.currentAudio.volume = this.muted ? 0 : this.volume;
       }
+      updateBgm();
     }
   };
 
@@ -3542,6 +3545,11 @@ ${outputContract("请写 500 字以内的完整收尾场景，一次写完，不
   }
 
   function updateBgm() {
+    // 酒馆里默认静音。设置里关掉静音后，这一次仍按场景播放。
+    if (isSillyTavernHost() && bgmManager.muted) {
+      bgmManager.stop();
+      return;
+    }
     // 小手机音乐播放器优先：只要在放歌，游戏 BGM 让位（即使切换场景也不会盖上来）。
     if (isPhoneMusicPlaying()) {
       bgmManager.stop();
@@ -25365,11 +25373,11 @@ ${outputContract("请写 900 字以内的完整校内傍晚场景，从抵达到
   }
 
   function postSandboxTtsConfig() {
-    const frame = document.getElementById("hatsu-sandbox-produce-frame");
-    if (!frame?.contentWindow) return;
+    const frames = ["hatsu-sandbox-produce-frame", "hatsu-sandbox-free-frame"].map(id => document.getElementById(id)).filter(f => f?.contentWindow);
+    if (!frames.length) return;
     const cfg = typeof getFishTtsConfig === "function" ? getFishTtsConfig() : {};
     const apiKey = String(fishTtsRuntimeApiKey || readFishTtsPreferences?.()?.apiKey || "").trim();
-    frame.contentWindow.postMessage({
+    for (const frame of frames) frame.contentWindow.postMessage({
       source: "hatsuboshi-produce-host",
       type: "sandboxTtsConfig",
       config: {
@@ -25414,6 +25422,43 @@ ${outputContract("请写 900 字以内的完整校内傍晚场景，从抵达到
   function setSandboxProduceVisible(visible) {
     const frame = document.getElementById("hatsu-sandbox-produce-frame");
     const closeButton = document.getElementById("hatsu-sandbox-produce-close");
+    if (frame) frame.hidden = !visible;
+    if (closeButton) closeButton.hidden = !visible;
+  }
+  function openFreeSandbox() {
+    const mountTarget = getNiaPrototypeMountTarget();
+    let frame = document.getElementById("hatsu-sandbox-free-frame");
+    let closeButton = document.getElementById("hatsu-sandbox-free-close");
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.id = "hatsu-sandbox-free-frame";
+      frame.title = "自由沙盒（全校自由探索）";
+      frame.allow = "autoplay; fullscreen";
+      frame.src = new URL("../mmd-dialogue-stage/sandbox-free.html?host=st&v=20261209-asari-intro-v2", window.HATSU_ASSET_BASE || document.baseURI).href;
+      frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#10141c;z-index:2147483002;";
+      frame.addEventListener("load", postSandboxTtsConfig);
+      mountTarget.appendChild(frame);
+    }
+    if (!closeButton) {
+      closeButton = document.createElement("button");
+      closeButton.id = "hatsu-sandbox-free-close";
+      closeButton.type = "button";
+      closeButton.textContent = "返回模式选择";
+      closeButton.title = "关闭自由沙盒";
+      closeButton.style.cssText = "position:fixed;top:14px;right:18px;z-index:2147483003;padding:8px 12px;border:1px solid rgba(31,41,55,.2);border-radius:6px;background:rgba(255,255,255,.92);color:#1f2937;font:600 13px system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.18);cursor:pointer;";
+      closeButton.addEventListener("click", () => setFreeSandboxVisible(false));
+      mountTarget.appendChild(closeButton);
+    }
+    if (frame.parentElement !== mountTarget) mountTarget.appendChild(frame);
+    if (closeButton.parentElement !== mountTarget) mountTarget.appendChild(closeButton);
+    frame.hidden = false;
+    closeButton.hidden = false;
+    postSandboxTtsConfig();
+  }
+
+  function setFreeSandboxVisible(visible) {
+    const frame = document.getElementById("hatsu-sandbox-free-frame");
+    const closeButton = document.getElementById("hatsu-sandbox-free-close");
     if (frame) frame.hidden = !visible;
     if (closeButton) closeButton.hidden = !visible;
   }
@@ -33796,6 +33841,7 @@ ${outputContract("请写 900 字以内的完整校内傍晚场景，从抵达到
   document.getElementById("launchProduceBtn")?.addEventListener("click", () => chooseLaunchMode("produce"));
   document.getElementById("launchSandboxBtn")?.addEventListener("click", () => chooseLaunchMode("sandbox"));
   document.getElementById("launchSandboxV2Btn")?.addEventListener("click", () => openSandboxProduce());
+  document.getElementById("launchFreeSandboxBtn")?.addEventListener("click", () => openFreeSandbox());
   const launchNsfwTestBtn = document.getElementById("launchNsfwTestBtn");
   const launchNsfwRevealBtn = document.getElementById("launchNsfwRevealBtn");
   let launchNsfwRevealClicks = 0;

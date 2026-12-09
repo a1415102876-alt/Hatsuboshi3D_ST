@@ -1,8 +1,9 @@
 import { parseBeatScript } from './beat-protocol.js?v=producer-voice-v1';
 import { irodoriCaptionPrompt, normalizeIrodoriCaption } from './irodori-tts.js?v=producer-voice-v1';
 import { activateTavernWorldbook, importTavernWorldbook } from './worldbook-scan.js';
-import { TRUNCATED_REPLY_MESSAGE, chatTransport } from './chat-transport.js?v=20261121-st-port-v4';
-export { chatCompletionsUrl } from './chat-transport.js?v=20261121-st-port-v4';
+import { TRUNCATED_REPLY_MESSAGE, chatTransport } from './chat-transport.js?v=20261209-st-sync-v1';
+import { locationSpotPrompt } from './stage-location-presets.js?v=20261208-location-spots-v1';
+export { chatCompletionsUrl } from './chat-transport.js?v=20261209-st-sync-v1';
 
 const DEFAULT_BACKGROUND = '家·教室（午）';
 const PLAYER_CHAT_NIGHT = '家·教室（夜）';
@@ -39,7 +40,7 @@ function escapeText(value) {
     return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-const BEAT_JSON_FIELDS = ['speaker', 'cue', 'face', 'look', 'position', 'background', 'shot'];
+const BEAT_JSON_FIELDS = ['speaker', 'cue', 'face', 'look', 'position', 'background', 'shot', 'camera', 'formation', 'relationship', 'spot', 'camera-motion', 'camera-transition'];
 
 /** Models sometimes emit the beat fields as a JSON array instead of <beat> tags. */
 function jsonBeatsToScript(source) {
@@ -73,11 +74,17 @@ function jsonBeatsToScript(source) {
 
 export function beatStageHint() {
     return [
-        '按 Beat 演出写在场的人、站位和镜头。',
+        '按 Beat 演出写在场的人、站位、镜头与运镜。',
         '偶像可以用：藤田琴音、有村麻央、姬崎莉波、花海咲季、花海佑芽、紫云清夏、葛城莉莉娅、十王星南、秦谷美铃、雨夜燕、月村手毬、仓本千奈、筱泽广、贺阳燐羽、冰渡香名江、亚纱里老师。只写这一场确实在场的人，不要把不在场的人拉进来。制作人用 producer，旁白用 narrator。',
-        'position 用 left、center 或 right。look 用 camera，或看向在场的人。偶像对制作人说话或面向制作人交流时必须用 camera，禁止 look="producer"。',
-        'shot 用 wide、medium、close、reaction 或 keep。wide 能同时看到左右站位的人。',
-        '需要改变构图时写 camera="wide|medium|close|reaction|keep"；camera 与 shot 使用同一组景别，并同时作用于 2D 背景和 3D 场景。camera-motion、camera-ease、camera-duration 三个字段已停用。没有必要就省略 camera。',
+        'position 用 left、center 或 right。look 用 camera，或看向在场的人（播放器会自动驱动胸/颈/头/眼五层注视）。偶像对制作人说话或面向制作人交流时必须用 camera，禁止 look="producer"。',
+        'shot 用 wide、medium、close、reaction 或 keep。',
+        '【3D 站位与机位（可选，省略时播放器按人数和关系自动决定）】',
+        '- formation：single（单人）、duo_side_by_side（双人并排）、duo_face_to_face（双人面对面）、duo_front_back（双人前后纵深）、duo_staggered（双人斜纵深交错）、trio_circle（三人围圈）、trio_one_vs_two（三人一对二/劝架）、trio_v_shape（三人1前2后正面三角）、trio_row（三人弧形一字并排面向制作人）。【重要】同一场景对话内请固定同一个 formation（首拍选定后，后续 Beat 省略 formation，只通过 camera / shot 切机位），严禁每句对话在 trio_circle / trio_row 等队形间来回切换导致人物瞬移换位！',
+        '- relationship：talking（互相交谈）、address_camera（面向制作人/镜头）、front_back（前后纵深）、one_vs_two（一对二对峙/劝架）。',
+        '- camera：兼容 wide|medium|close|reaction|keep，也可用 3D 专用机位 ID：单人默认用正面景别 medium_bust / telephoto_closeup（偶尔情绪氛围再用 oblique_medium / slight_low_angle / slight_high_angle，不要正面侧面反复横跳）；双人 ots_on_left_medium / ots_on_right_medium / ots_on_left_close / ots_on_right_close / side_two_shot_low / dual_medium / depth_dual_medium；三人 trio_wide / trio_front_wide / trio_row_wide / trio_row_oblique / ots_over_front_to_pair / ots_over_left_to_pair / behind_single_center / between_pair_to_single / between_two_to_front / between_two_to_left / between_two_to_right。',
+        '- camera-motion（可选，仅关键情绪处使用，不要每句都加）：缓动 push_in_slow（缓推）、pull_out_slow（缓拉）、crane_reveal（高机位缓降）、handheld_breathe（轻微呼吸）；冲击 snap_zoom_in（急推震惊）、impact_shake（拍桌/大喊微震）、dolly_zoom（希区柯克变焦）。',
+        '- camera-transition（可选，默认硬切）：glide_cut（缓动轨移切机位）、whip_pan（甩镜快速切人）。',
+        ...[locationSpotPrompt()].filter(Boolean),
     ].join('\n');
 }
 
@@ -554,7 +561,7 @@ function chatWorldbookEntries(settings, scanMessages, idol) {
  * Browser chat-completion bridge. It keeps the Beat player's send/requestContext
  * shape, and supplies the worldbook plus recent turns that SillyTavern used to inject.
  */
-export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSettings, timeoutMs = DEFAULT_TIMEOUT, historyLimit = 8, currentDay, onRemember, loadHistory, onExchange, onHistoryError } = {}) {
+export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSettings, timeoutMs = 0, historyLimit = 8, currentDay, onRemember, loadHistory, onExchange, onHistoryError } = {}) {
     const histories = new Map();
     let disposed = false;
 
@@ -654,7 +661,7 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                 worldEntries: useWorldbook ? chatWorldbookEntries(bookSettings, scanMessages, idol) : [],
                 history: history.map(turn => ({ role: turn.role, content: turn.content })),
                 userPrompt: text,
-                producerProfile: useHistory ? settings.producerProfile : '',
+                producerProfile: settings.producerProfile || '',
                 memories,
             });
             const controller = new AbortController();
@@ -663,8 +670,8 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                 if (externalSignal.aborted) controller.abort();
                 else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
             }
-            const requestTimeout = Number(requestTimeoutMs) > 0 ? Number(requestTimeoutMs) : (Number(timeoutMs) > 0 ? Number(timeoutMs) : DEFAULT_TIMEOUT);
-            const timer = setTimeout(() => controller.abort(), requestTimeout);
+            const requestTimeout = Number(requestTimeoutMs) > 0 ? Number(requestTimeoutMs) : (Number(timeoutMs) > 0 ? Number(timeoutMs) : 0);
+            const timer = requestTimeout > 0 ? setTimeout(() => controller.abort(), requestTimeout) : null;
             try {
                 const longOutputLimit = maxTokensLimit != null;
                 const allowedMaxTokens = longOutputLimit ? clampNumber(maxTokensLimit, 12000, 800, 48000) : 4000;
@@ -763,7 +770,7 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                 }
                 throw error;
             } finally {
-                clearTimeout(timer);
+                if (timer) clearTimeout(timer);
                 externalSignal?.removeEventListener?.('abort', onExternalAbort);
             }
         },

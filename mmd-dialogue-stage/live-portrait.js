@@ -40,7 +40,7 @@ import {
 import { parsePortraitCue, selectPortraitPerformance, portraitPerformanceCandidates } from './portrait-cues.js?v=20261103-paired-face-v1';
 import { StageAttentionController } from './stage-attention.js?v=20261103-adopt-base-v1';
 import { bindVisemeMorphs } from './dialogue-intent.js?v=20261011-emotion-cue-labels-v2';
-import { applyTalkMouthProfile, selectTalkMouthProfile, talkArticulationFromPhase } from './tts-lip-sync.js?v=20261107-surprise-mouth-v1';
+import { applyTalkMouthProfile, selectTalkMouthProfile, talkArticulationFromPhase } from './tts-lip-sync.js?v=20261209-egao2-lipsync-v1';
 import { SceneDirector } from './scene-director.js?v=20261202-live-merge';
 import { portraitCrowdBudget } from './portrait-crowd-budget.js?v=20261024-crowd-budget-v1';
 import { configureGlbAnimationTarget, detectLivePortraitFormat } from './live-portrait-model.js';
@@ -977,14 +977,27 @@ export class LivePortraitRuntime {
             dictionary: binding.dictionary,
             influences: binding.influences,
         }))) {
+            const driverBase = (profile.driver || []).reduce((sum, name) => sum + this.talkBaseWeight(child, dictionary, name), 0);
+            const hasClosedAnchor = (profile.anchor || []).some(name => this.talkMorphIndex(dictionary, name) >= 0);
+            // If the base expression already holds an open mouth (e.g. egao2 / mouth_003),
+            // rest on the paired closed anchor (mouth_002) at low power so the mouth closes
+            // between words and opens in sync with voice volume.
+            const restOnAnchor = driverBase > 0.35 && hasClosedAnchor;
             for (const [name, index] of Object.entries(dictionary || {})) {
                 if (!/^(?:b_mouth\.)?mouth_\d+$/i.test(name) || !Number.isInteger(index)) continue;
-                influences[index] = this.talkBaseWeight(child, dictionary, name) * (1 - power);
+                influences[index] = restOnAnchor ? 0 : this.talkBaseWeight(child, dictionary, name) * (1 - power);
+            }
+            if (restOnAnchor) {
+                const restWeight = Math.min(1, driverBase) * (1 - power);
+                for (const name of profile.anchor || []) {
+                    const index = this.talkMorphIndex(dictionary, name);
+                    if (index >= 0) influences[index] = restWeight;
+                }
             }
             for (const name of profile.driver || []) {
                 const index = this.talkMorphIndex(dictionary, name);
                 if (index < 0) continue;
-                influences[index] = this.talkBaseWeight(child, dictionary, name) * (1 - power) + opening;
+                influences[index] = (restOnAnchor ? 0 : this.talkBaseWeight(child, dictionary, name) * (1 - power)) + opening;
                 applied = true;
             }
         }
@@ -1022,10 +1035,12 @@ export class LivePortraitRuntime {
                 if (this.talkBasePreparedForFrame) this.refreshTalkBaseMouth();
                 this.refreshTalkMorphProfile();
                 if (!this.talkSpeechActive || this.talkLevel <= 0.001) {
-                    // A short unvoiced gap is still part of the same TTS
-                    // session. Keep the saved expression so the next voiced
-                    // frame can resume Talk without taking a new snapshot.
-                    this.restoreTalkBaseMouth();
+                    // During unvoiced gaps in an active TTS utterance: if the base expression
+                    // holds an open mouth (e.g. egao2), close onto its paired anchor so the mouth
+                    // doesn't snap wide open when silent!
+                    if (!this.updateNumberedTalkMorphBlend(0, this.talkPhase)) {
+                        this.restoreTalkBaseMouth();
+                    }
                     this.talkBasePreparedForFrame = false;
                     return;
                 }
@@ -2751,6 +2766,13 @@ export class LivePortraitRuntime {
                 if (this.outlineEffect) this.outlineEffect.autoClear = !drewPlate;
                 drawCharacter();
             };
+            if (this.sharedStage && this.postPass.usesSceneHDR && !this.layerOcclusion()) {
+                // Non-host actors in a 3D multi-actor scene share the room's HDR post profile
+                // (VLDiffusion soft glow, bloom, grade) and premultiplied-composite directly
+                // onto the shared canvas just like the host, without a second LookPass.
+                this.postPass.render(draw, this.camera, { velocityRoot: this.scene });
+                return;
+            }
             const source = this.postPass.render(draw, this.camera, {
                 present: false,
                 composite: this.composeSharedPostPerLayer === true,

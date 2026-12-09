@@ -1,4 +1,5 @@
 import { chatTransport } from '../chat-transport.js?v=20261121-st-port-v4';
+import { activateTavernWorldbook } from '../worldbook-scan.js?v=20261205-line-quiet';
 import { readStoredFreeChatSettings } from './sandbox-chat.js?v=20261121-st-port-v4';
 import { describeGenerationFailure, shouldAutoRetry } from './sandbox-retry.js?v=20261125-retry-v1';
 
@@ -156,8 +157,81 @@ export function appendPhoneMessage(phone, idol, role, text) {
   return next;
 }
 
+export const PHONE_LINE_FORMAT = '只输出一到三句口语短信，可以带一个表情符号。不要写思考过程，不要写 think_nya，不要输出 JSON，不要调用工具。不要写旁白、环境、动作、心理、其他角色、Beat、镜头、站位、时间标记、好感标签或数值，不要代替制作人说话。';
+
+function phoneGameBodies(source) {
+  const closed = [...String(source || '').matchAll(/<game\b[^>]*>([\s\S]*?)<\/game>/gi)]
+    .map((match) => String(match[1] || '').trim())
+    .filter(Boolean);
+  if (closed.length) return closed;
+  const open = String(source || '').match(/<game\b[^>]*>([\s\S]*)$/i);
+  const rest = String(open?.[1] || '').replace(/<\/game\s*>$/i, '').trim();
+  return rest ? [rest] : [];
+}
+
+function stripPhoneThink(source) {
+  return String(source || '')
+    .replace(/<think_nya\b[^>]*>[\s\S]*?<\/think_nya>/gi, '')
+    .replace(/<think_nya\b[^>]*>[\s\S]*?<\/think>/gi, '')
+    .replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking>/gi, '')
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+}
+
+function phoneThinkBodies(source) {
+  const patterns = [
+    /<think_nya\b[^>]*>([\s\S]*?)<\/think_nya>/gi,
+    /<think_nya\b[^>]*>([\s\S]*?)<\/think>/gi,
+    /<thinking\b[^>]*>([\s\S]*?)<\/thinking>/gi,
+    /<think\b[^>]*>([\s\S]*?)<\/think>/gi,
+  ];
+  const bodies = [];
+  for (const pattern of patterns) {
+    for (const match of String(source || '').matchAll(pattern)) {
+      const text = String(match[1] || '').trim();
+      if (text) bodies.push(text);
+    }
+  }
+  return bodies;
+}
+
+/** 预设工具常把思考放在 think_nya，短信放在 game。只有思考时不当成回复。 */
+function phoneSpokenFromJson(source) {
+  const text = String(source || '').trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  const slice = text.slice(start, end + 1);
+  if (!/think_nya|game_content|"game"|story_body/.test(slice)) return null;
+  let data;
+  try { data = JSON.parse(slice); } catch { return null; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  if (typeof data.arguments === 'string' || (data.arguments && typeof data.arguments === 'object')) {
+    const nested = phoneSpokenFromJson(typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments));
+    if (nested !== null) return nested;
+  }
+  const prefer = ['game', 'game_content', 'story_body', 'reply', 'message', 'content', 'text'];
+  for (const key of prefer) {
+    if (typeof data[key] === 'string' && data[key].trim()) return data[key].trim();
+  }
+  return `${text.slice(0, start)}${text.slice(end + 1)}`.trim();
+}
+
+/** 有短信正文就留下。预设的 think_nya 思考单独出现时丢掉。 */
+export function extractPhoneLineBody(text) {
+  const spoken = phoneSpokenFromJson(text);
+  const source = spoken === null ? String(text || '') : spoken;
+  if (!source) return '';
+  const games = phoneGameBodies(source);
+  const visible = stripPhoneThink(games.length ? games.join('\n') : source).trim();
+  if (visible) return visible;
+  const nestedGames = phoneThinkBodies(source).flatMap((thought) => phoneGameBodies(thought));
+  if (nestedGames.length) return stripPhoneThink(nestedGames.join('\n')).trim() || nestedGames.join('\n');
+  return '';
+}
+
 export function cleanPhoneReply(text) {
-  return String(text || '')
+  return extractPhoneLineBody(text)
     .replace(/<beat\b[^>]*>[\s\S]*?<\/beat>/gi, '')
     .replace(/【初星时间标记】\s*\d+/g, '')
     .replace(/【初星任务标记】\s*[A-Za-z0-9_-]+/g, '')
@@ -165,28 +239,77 @@ export function cleanPhoneReply(text) {
     .replace(/<time_mark\b[^>]*\/?>/gi, '')
     .replace(/<relationship_update\b[^>]*\/?>/gi, '')
     .replace(/<scene_cast(?:_patch)?\b[^>]*>[\s\S]*?<\/scene_cast(?:_patch)?>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/^["“「『]+|["”」』]+$/g, '')
     .trim();
 }
 
-export function buildPhoneLineMessages({ idol, history = [], extraContext = '' } = {}) {
+/** 按酒馆规则激活世界书。扫描缓冲把角色名和阶段标签放在最前，短消息里没出现名字也会命中该角色条目。 */
+export function phoneWorldbookLore({
+  idol = '',
+  history = [],
+  worldbookEntries = [],
+  scanHint = '',
+  userName = '制作人',
+} = {}) {
+  const entries = Array.isArray(worldbookEntries) ? worldbookEntries : [];
+  if (!entries.length) return '';
+  const recent = [...history]
+    .reverse()
+    .map((item) => String(item?.text || item?.content || '').trim())
+    .filter(Boolean);
+  const hint = String(scanHint || '').trim() || [`当前偶像：${idol}`, userName].filter(Boolean).join('\n');
+  const activated = activateTavernWorldbook(entries, [hint, ...recent], {
+    characterName: idol,
+    userName,
+  });
+  const lore = activated.map((entry) => String(entry?.content || '').trim()).filter(Boolean).join('\n\n');
+  return lore ? `【世界书】\n${lore}` : '';
+}
+
+export function buildPhoneLineMessages({
+  idol,
+  history = [],
+  extraContext = '',
+  worldbookEntries = [],
+  scanHint = '',
+  userName = '制作人',
+} = {}) {
   const recent = history.slice(-12).map((item) => ({
     role: item.role === 'assistant' ? 'assistant' : 'user',
     content: item.text,
   }));
+  const lore = phoneWorldbookLore({
+    idol,
+    history: recent,
+    worldbookEntries,
+    scanHint,
+    userName,
+  });
   const ctx = String(extraContext || '').trim();
   return [
     {
       role: 'system',
       content: [
-        `你是${idol}，正在用 LINE 和制作人私聊。这是手机里的一条短消息，不是舞台演出，也不推进日程。只输出一条口语回复。不要写 Beat、镜头、站位、时间标记、好感标签或数值，不要代替制作人说话。`,
+        lore,
+        `你是${idol}，正在用 LINE 和制作人私聊。这是手机里的一条短消息，不是舞台演出，也不推进日程。${PHONE_LINE_FORMAT}`,
         ctx,
-      ].filter(Boolean).join('\n'),
+      ].filter(Boolean).join('\n\n'),
     },
     ...recent,
   ];
 }
 
-export async function requestPhoneReply({ settings, idol, history, extraContext = '', fetchImpl = fetch } = {}) {
+export async function requestPhoneReply({
+  settings,
+  idol,
+  history,
+  extraContext = '',
+  worldbookEntries = [],
+  scanHint = '',
+  userName = '制作人',
+  fetchImpl = fetch,
+} = {}) {
   const transport = chatTransport(settings || {}, { fetchImpl });
   const { url, model } = transport;
   const keyMissing = transport.kind === 'openai' && !String(settings?.apiKey || '').trim();
@@ -199,7 +322,14 @@ export async function requestPhoneReply({ settings, idol, history, extraContext 
     body: JSON.stringify({
       model,
       temperature: 0.8,
-      messages: buildPhoneLineMessages({ idol, history, extraContext }),
+      messages: buildPhoneLineMessages({
+        idol,
+        history,
+        extraContext,
+        worldbookEntries,
+        scanHint,
+        userName,
+      }),
     }),
   });
   if (!response.ok) throw new Error(`手机聊天没有接通（${response.status}）。`);
@@ -215,6 +345,9 @@ export async function requestPhoneReplyWithRetry({
   idol,
   history,
   extraContext = '',
+  worldbookEntries = [],
+  scanHint = '',
+  userName = '制作人',
   fetchImpl = fetch,
   maxAttempts = 2,
   onRetry = null,
@@ -223,7 +356,16 @@ export async function requestPhoneReplyWithRetry({
   let lastError = null;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      return await requestPhoneReply({ settings, idol, history, extraContext, fetchImpl });
+      return await requestPhoneReply({
+        settings,
+        idol,
+        history,
+        extraContext,
+        worldbookEntries,
+        scanHint,
+        userName,
+        fetchImpl,
+      });
     } catch (error) {
       lastError = error;
       if (attempt < attempts - 1 && shouldAutoRetry(error)) {
@@ -266,6 +408,8 @@ export function mountSandboxPhone({
   setPhone = null,
   runAi = (task) => task(),
   getExtraContext = null,
+  getWorldbookEntries = null,
+  getWorldbookScanHint = null,
   requestReply = null,
 } = {}) {
   const root = document.getElementById('sandboxPhone');
@@ -638,13 +782,18 @@ export function mountSandboxPhone({
     renderLine();
     try {
       const extraContext = typeof getExtraContext === 'function' ? String(getExtraContext(targetIdol) || '') : '';
+      let worldbookEntries = typeof getWorldbookEntries === 'function' ? getWorldbookEntries(targetIdol) : [];
+      if (worldbookEntries && typeof worldbookEntries.then === 'function') worldbookEntries = await worldbookEntries;
+      const scanHint = typeof getWorldbookScanHint === 'function' ? String(getWorldbookScanHint(targetIdol) || '') : '';
       const reply = await runAi(() => (typeof requestReply === 'function'
-        ? requestReply({ idol: targetIdol, history, extraContext })
+        ? requestReply({ idol: targetIdol, history, extraContext, worldbookEntries, scanHint })
         : requestPhoneReplyWithRetry({
           settings,
           idol: targetIdol,
           history,
           extraContext,
+          worldbookEntries,
+          scanHint,
           onRetry: () => {
             if (lineStatus) lineStatus.textContent = '网络波动，正在自动重试…';
           },

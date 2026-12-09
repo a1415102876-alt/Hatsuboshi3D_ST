@@ -3,7 +3,8 @@
  *
  * - 主剧情/对话/演出：走 st.html 现有的「伪同层」通道（generationMode: 'shujuku_same_layer'），
  *   不刷新酒馆楼层、自动命中酒馆原生世界书/EJS/预设，并静默写入聊天上下文。
- * - 后台 JSON（每日规划 / 跨日规划 / 夜间动态 / 手机 LINE）：走 st.html 的静默纯文本通道
+ * - 手机 LINE 回复：与主剧情相同，走建楼通道（sandboxStoryPrompt），扫描世界书并写入聊天楼层。
+ * - 后台 JSON（每日规划 / 跨日规划 / 夜间动态）：走 st.html 的静默纯文本通道
  *   （sandboxQuietPrompt -> generateTextOnly），不产生聊天楼层，也不需要用户二次填 API Key。
  * - 存档同步：读写酒馆当前聊天的 chat_metadata.hatsuboshi_sandbox_v2，切聊天即切存档。
  *
@@ -158,7 +159,7 @@ export function createSandboxStBridge({
     return saveScope;
   }
 
-  async function sendPrimaryPrompt(prompt, { userSummary = '', system = '', timeoutMs = 10 * 60 * 1000 } = {}) {
+  async function sendPrimaryPrompt(prompt, { userSummary = '', system = '', output = '', timeoutMs = 10 * 60 * 1000 } = {}) {
     const scope = await ensureSaveScope();
     const requestId = nextId('sbx-story');
     return new Promise((resolve, reject) => {
@@ -174,6 +175,7 @@ export function createSandboxStBridge({
           saveScope: scope,
           userSummary: String(userSummary || '').trim(),
           system: String(system || '').trim(),
+          output: String(output || '').trim(),
           prompt: String(prompt || ''),
         });
       } catch (error) {
@@ -184,7 +186,7 @@ export function createSandboxStBridge({
     });
   }
 
-  async function sendQuietPrompt(prompt, { system = '', timeoutMs = 10 * 60 * 1000 } = {}) {
+  async function sendQuietPrompt(prompt, { system = '', allowPresetFallback = true, timeoutMs = 10 * 60 * 1000 } = {}) {
     const scope = await ensureSaveScope();
     const requestId = nextId('sbx-quiet');
     return new Promise((resolve, reject) => {
@@ -199,6 +201,7 @@ export function createSandboxStBridge({
           requestId,
           saveScope: scope,
           system: String(system || ''),
+          allowPresetFallback: allowPresetFallback !== false,
           prompt: String(prompt || ''),
         });
       } catch (error) {

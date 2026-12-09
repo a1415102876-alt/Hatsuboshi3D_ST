@@ -1119,12 +1119,13 @@
           const promptText = String(data.prompt || '').trim();
           const systemText = String(data.system || '').trim();
           const userSummary = String(data.userSummary || '').trim() || '继续当前沙盒剧情';
+          const outputMode = String(data.output || '').trim();
           if (!reqId || !promptText) return;
-          const directorBlock = [
-            systemText,
-            '【本轮沙盒导演指令（最高优先级：严格按下面指定的当前地点、在场人物与事件推进，不要重复或回退到上一楼已经结束的场景）】',
-            promptText,
-          ].filter(Boolean).join('\n\n');
+          const sceneDirector = '【本轮沙盒导演指令（最高优先级：严格按下面指定的当前地点、在场人物与事件推进，不要重复或回退到上一楼已经结束的场景）】';
+          const lineDirector = '【LINE 回复格式（最高优先级，覆盖角色卡、世界书、预设和上文的舞台演出）】现在不是舞台演出，也不要续写上一楼的场景。手机只显示 <game> 标签里的消息正文。思考过程写在 <think_nya> 里，不要写进 <game>。<game> 内只写一到三句口语，可以带一个表情符号。不要写旁白、环境、动作、心理、其他角色出场、Beat、镜头、站位、时间标记、好感标签或数值。不要代替制作人说话，不要推进日程。';
+          const directorBlock = outputMode === 'line'
+            ? [systemText, promptText, lineDirector].filter(Boolean).join('\n\n')
+            : [systemText, sceneDirector, promptText].filter(Boolean).join('\n\n');
           queuePromptTask(async () => {
             try {
               const helper = getTavernHelper();
@@ -2198,6 +2199,9 @@
         const sandboxFrame = document.getElementById('hatsu-sandbox-produce-frame')
           || frame?.contentDocument?.getElementById?.('hatsu-sandbox-produce-frame');
         sandboxFrame?.contentWindow?.postMessage(payload, '*');
+        const freeSandboxFrame = document.getElementById('hatsu-sandbox-free-frame')
+          || frame?.contentDocument?.getElementById?.('hatsu-sandbox-free-frame');
+        freeSandboxFrame?.contentWindow?.postMessage(payload, '*');
       } catch (error) {
         // 忽略跨域 frame 投递失败。
       }
