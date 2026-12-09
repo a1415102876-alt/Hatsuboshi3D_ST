@@ -2205,6 +2205,126 @@
       return candidates.find((api) => api && (typeof api.generate === 'function' || typeof api.getChatMessages === 'function')) || null;
     }
 
+    function extractTextFromApiPayload(data) {
+      if (!data) return '';
+      if (typeof data === 'string') return data.trim();
+      const unwrapToolArgs = (rawArgs) => {
+        if (!rawArgs) return '';
+        let obj = rawArgs;
+        if (typeof rawArgs === 'string') {
+          try { obj = JSON.parse(rawArgs); } catch (e) { return rawArgs.trim(); }
+        }
+        if (obj && typeof obj === 'object') {
+          const picked = obj.game_content ?? obj.reply ?? obj.content ?? obj.text ?? obj.message;
+          if (typeof picked === 'string' && picked.trim()) return picked.trim();
+        }
+        return typeof rawArgs === 'string' ? rawArgs.trim() : '';
+      };
+      // OpenAI / compatible chat completions
+      const msg = data?.choices?.[0]?.message || data?.message || null;
+      if (msg) {
+        if (typeof msg.content === 'string' && msg.content.trim()) return msg.content.trim();
+        if (Array.isArray(msg.content)) {
+          const joined = msg.content.map((p) => (typeof p === 'string' ? p : (p?.text || ''))).join('').trim();
+          if (joined) return joined;
+        }
+        if (Array.isArray(msg.tool_calls)) {
+          for (const tc of msg.tool_calls) {
+            const t = unwrapToolArgs(tc?.function?.arguments);
+            if (t) return t;
+          }
+        }
+      }
+      if (typeof data?.choices?.[0]?.text === 'string' && data.choices[0].text.trim()) {
+        return data.choices[0].text.trim();
+      }
+      // Gemini native
+      const parts = data?.candidates?.[0]?.content?.parts;
+      if (Array.isArray(parts)) {
+        for (const p of parts) {
+          if (p?.functionCall?.args) {
+            const t = unwrapToolArgs(p.functionCall.args);
+            if (t) return t;
+          }
+        }
+        const joined = parts.map((p) => (typeof p?.text === 'string' && !p.thought ? p.text : '')).join('').trim();
+        if (joined) return joined;
+      }
+      // Anthropic native
+      if (Array.isArray(data?.content)) {
+        for (const block of data.content) {
+          if (block?.type === 'tool_use' && block.input) {
+            const t = unwrapToolArgs(block.input);
+            if (t) return t;
+          }
+        }
+        const joined = data.content.map((b) => (b?.type === 'text' ? (b.text || '') : '')).join('').trim();
+        if (joined) return joined;
+      }
+      if (typeof data?.content === 'string' && data.content.trim()) return data.content.trim();
+      return '';
+    }
+
+    async function readTextFromGenerateResponse(response) {
+      try {
+        const raw = await response.text();
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) return '';
+        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+          try {
+            return extractTextFromApiPayload(JSON.parse(trimmed));
+          } catch (e) {}
+        }
+        if (trimmed.includes('data:')) {
+          let contentBuf = '';
+          let toolArgsBuf = '';
+          let geminiBuf = '';
+          for (const line of trimmed.split(/\r?\n/)) {
+            const m = line.match(/^data:\s*(.+)$/);
+            if (!m) continue;
+            const payload = m[1].trim();
+            if (!payload || payload === '[DONE]') continue;
+            try {
+              const chunk = JSON.parse(payload);
+              const delta = chunk?.choices?.[0]?.delta;
+              if (delta) {
+                if (typeof delta.content === 'string') contentBuf += delta.content;
+                if (Array.isArray(delta.tool_calls)) {
+                  for (const tc of delta.tool_calls) {
+                    if (typeof tc?.function?.arguments === 'string') toolArgsBuf += tc.function.arguments;
+                  }
+                }
+              }
+              const parts = chunk?.candidates?.[0]?.content?.parts;
+              if (Array.isArray(parts)) {
+                for (const p of parts) {
+                  if (p?.functionCall?.args) {
+                    const t = extractTextFromApiPayload({ candidates: [{ content: { parts: [p] } }] });
+                    if (t) geminiBuf = t;
+                  } else if (typeof p?.text === 'string' && !p.thought) {
+                    geminiBuf += p.text;
+                  }
+                }
+              }
+              if (chunk?.type === 'content_block_delta' && typeof chunk?.delta?.text === 'string') {
+                contentBuf += chunk.delta.text;
+              }
+              if (chunk?.type === 'content_block_delta' && typeof chunk?.delta?.partial_json === 'string') {
+                toolArgsBuf += chunk.delta.partial_json;
+              }
+            } catch (e) {}
+          }
+          if (toolArgsBuf.trim()) {
+            const fromTools = extractTextFromApiPayload({ choices: [{ message: { tool_calls: [{ function: { arguments: toolArgsBuf } }] } }] });
+            if (fromTools) return fromTools;
+          }
+          if (contentBuf.trim()) return contentBuf.trim();
+          if (geminiBuf.trim()) return geminiBuf.trim();
+        }
+      } catch (e) {}
+      return '';
+    }
+
     async function runSandboxHelperGenerate(helper, genFn, opts, reqId, timeoutMs = 180000) {
       const eventSource = getContext()?.eventSource;
       const GEN_ENDED = 'js_generation_ended';
@@ -2233,6 +2353,42 @@
       if (eventSource && typeof eventSource.on === 'function') {
         try { eventSource.on(GEN_ENDED, endedHandler); listening = true; } catch (e) {}
       }
+
+      // 同时挂钩 host.fetch 克隆捕获 /generate 响应，防止 TavernHelper.generate() 在 HTTP 200 后仍不 resolve 或返回空串
+      let apiCapturedText = '';
+      let apiCapturedResolve = null;
+      let apiGraceTimer = null;
+      const apiCapturedPromise = new Promise((resolve) => { apiCapturedResolve = resolve; });
+      const fetchHosts = [];
+      const hookFetchOn = (targetWin) => {
+        if (!targetWin || typeof targetWin.fetch !== 'function') return;
+        if (fetchHosts.some((item) => item.win === targetWin)) return;
+        const prev = targetWin.fetch;
+        fetchHosts.push({ win: targetWin, prev });
+        targetWin.fetch = async function(input, init) {
+          const response = await prev.call(targetWin, input, init);
+          try {
+            const url = typeof input === 'string' ? input : (input?.url || '');
+            if (response?.ok && /\/api\/backends\/.*generate|chat-completions\/generate/i.test(String(url))) {
+              const cloned = response.clone();
+              void readTextFromGenerateResponse(cloned).then((captured) => {
+                if (captured && !apiCapturedText) {
+                  apiCapturedText = captured;
+                  if (apiGraceTimer) clearTimeout(apiGraceTimer);
+                  // 给 TavernHelper / 正则后处理 3 秒正常收尾；若仍卡住则直接用捕获正文返回前端
+                  apiGraceTimer = setTimeout(() => {
+                    if (apiCapturedResolve) apiCapturedResolve(apiCapturedText);
+                  }, 3000);
+                }
+              }).catch(() => {});
+            }
+          } catch (e) {}
+          return response;
+        };
+      };
+      try { hookFetchOn(window.parent); } catch (e) {}
+      try { hookFetchOn(window); } catch (e) {}
+
       let timedOut = false;
       let timeoutId = null;
       const timeoutPromise = new Promise((resolve) => {
@@ -2242,30 +2398,45 @@
         }, timeoutMs);
       });
       try {
+        console.log('[st.html] runSandboxHelperGenerate start:', reqId);
         const generatePromise = Promise.resolve(genFn.call(helper, opts));
-        const raced = await Promise.race([endedPromise, generatePromise, timeoutPromise]);
+        const raced = await Promise.race([endedPromise, generatePromise, apiCapturedPromise, timeoutPromise]);
         if (timedOut || raced === '__SANDBOX_TIMEOUT__') {
+          if (apiCapturedText) {
+            console.log('[st.html] runSandboxHelperGenerate using captured text on timeout:', reqId, apiCapturedText.length);
+            return apiCapturedText;
+          }
           throw new Error('sandbox_generate_timeout');
         }
         let text = extractReplyTextFromGenerated(raced);
+        if (!text && apiCapturedText) {
+          text = apiCapturedText;
+        }
         if (!text && !endedWithoutText) {
+          const shortWait = new Promise((resolve) => setTimeout(() => resolve(''), 3000));
           try {
-            const direct = await Promise.race([generatePromise, timeoutPromise]);
+            const direct = await Promise.race([generatePromise, apiCapturedPromise, shortWait, timeoutPromise]);
             if (timedOut || direct === '__SANDBOX_TIMEOUT__') throw new Error('sandbox_generate_timeout');
-            text = extractReplyTextFromGenerated(direct);
+            text = extractReplyTextFromGenerated(direct) || apiCapturedText;
           } catch (e) {
             if (String(e?.message || '') === 'sandbox_generate_timeout') throw e;
           }
         }
         if (!text && listening && !endedWithoutText) {
-          const late = await Promise.race([endedPromise, timeoutPromise]);
+          const shortWait = new Promise((resolve) => setTimeout(() => resolve(''), 3000));
+          const late = await Promise.race([endedPromise, apiCapturedPromise, shortWait, timeoutPromise]);
           if (timedOut || late === '__SANDBOX_TIMEOUT__') throw new Error('sandbox_generate_timeout');
-          text = extractReplyTextFromGenerated(late);
+          text = extractReplyTextFromGenerated(late) || apiCapturedText;
         }
-        return text;
+        console.log('[st.html] runSandboxHelperGenerate done:', reqId, 'len=', text ? text.length : 0);
+        return text || apiCapturedText;
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
+        if (apiGraceTimer) clearTimeout(apiGraceTimer);
         removeEndedListener();
+        for (const item of fetchHosts) {
+          try { item.win.fetch = item.prev; } catch (e) {}
+        }
       }
     }
 
