@@ -1115,6 +1115,7 @@
           queuePromptTask(() => runSecondaryApiPrompt(normalized.envelope));
         }
         if (data.type === 'sandboxStoryPrompt') {
+          const replyTarget = event.source;
           const reqId = String(data.requestId || '').trim();
           const promptText = String(data.prompt || '').trim();
           const systemText = String(data.system || '').trim();
@@ -1136,9 +1137,9 @@
               try { originalGenerate = window.parent?.original_TavernHelper_generate_ACU || null; } catch (e) {}
               try { originalGenerate = originalGenerate || window.original_TavernHelper_generate_ACU || null; } catch (e) {}
               const genFn = originalGenerate || helper.generate;
-              let generated = null;
+              let rawText = '';
               try {
-                generated = await genFn.call(helper, {
+                rawText = await runSandboxHelperGenerate(helper, genFn, {
                   user_input: userSummary,
                   injects: [{
                     id: 'hatsuboshi_sandbox_director',
@@ -1151,17 +1152,17 @@
                   should_stream: false,
                   should_silence: false,
                   generation_id: reqId,
-                });
+                }, reqId, 180000);
               } catch (injectErr) {
+                if (String(injectErr?.message || '') === 'sandbox_generate_timeout') throw injectErr;
                 console.warn('[st.html] sandboxStoryPrompt injects fallback:', injectErr);
-                generated = await genFn.call(helper, {
+                rawText = await runSandboxHelperGenerate(helper, genFn, {
                   user_input: `${userSummary}\n\n${directorBlock}`,
                   should_stream: false,
                   should_silence: false,
                   generation_id: reqId,
-                });
+                }, reqId, 180000);
               }
-              const rawText = extractReplyTextFromGenerated(generated);
               if (!rawText) throw new Error('sandbox_story_empty');
               // 仅在生成成功后原子静默写入 user + assistant 楼层（保留原始 <beat> 标签，不刷新酒馆 DOM）。
               await createSilentChatMessage('user', userSummary, reqId);
@@ -1175,7 +1176,7 @@
                 text: rawText,
                 rawText,
                 messageId: assistantId,
-              });
+              }, replyTarget);
             } catch (error) {
               postToFrame({
                 source: 'hatsuboshi-produce-host',
@@ -1185,12 +1186,13 @@
                 text: '',
                 rawText: '',
                 error: String(error?.message || error || 'sandbox_story_failed'),
-              });
+              }, replyTarget);
             }
           });
           return;
         }
         if (data.type === 'sandboxQuietPrompt') {
+          const replyTarget = event.source;
           const reqId = String(data.requestId || '').trim();
           const promptText = String(data.prompt || '').trim();
           const systemText = String(data.system || '').trim();
@@ -1203,16 +1205,29 @@
                 const ordered = [];
                 if (systemText) ordered.push({ role: 'system', content: systemText });
                 ordered.push({ role: 'user', content: promptText });
-                const generated = await helper.generateRaw({
-                  ordered_prompts: ordered,
-                  should_stream: false,
-                  generation_id: reqId,
-                });
-                text = extractReplyTextFromGenerated(generated);
+                try {
+                  text = await runSandboxHelperGenerate(helper, helper.generateRaw, {
+                    ordered_prompts: ordered,
+                    should_stream: false,
+                    generation_id: reqId,
+                  }, reqId, 90000);
+                } catch (rawErr) {
+                  console.warn('[st.html] sandboxQuietPrompt generateRaw fallback:', rawErr);
+                }
               }
               if (!text) {
                 const combined = systemText ? `${systemText}\n\n${promptText}` : promptText;
-                text = await generateTextOnly(combined, reqId, {});
+                let fallbackTimer = null;
+                try {
+                  text = await Promise.race([
+                    Promise.resolve(generateTextOnly(combined, reqId, {})),
+                    new Promise((_, reject) => {
+                      fallbackTimer = setTimeout(() => reject(new Error('sandbox_quiet_timeout')), 90000);
+                    }),
+                  ]);
+                } finally {
+                  if (fallbackTimer) clearTimeout(fallbackTimer);
+                }
               }
               postToFrame({
                 source: 'hatsuboshi-produce-host',
@@ -1220,7 +1235,7 @@
                 requestId: reqId,
                 ok: true,
                 text: String(text || '').trim(),
-              });
+              }, replyTarget);
             } catch (error) {
               postToFrame({
                 source: 'hatsuboshi-produce-host',
@@ -1229,12 +1244,13 @@
                 ok: false,
                 text: '',
                 error: String(error?.message || error || 'sandbox_quiet_failed'),
-              });
+              }, replyTarget);
             }
           });
           return;
         }
         if (data.type === 'sandboxLoadState') {
+          const replyTarget = event.source;
           const info = getCurrentContextInfo();
           const context = getContext();
           const saved = context?.chatMetadata?.hatsuboshi_sandbox_v2 || null;
@@ -1243,7 +1259,7 @@
             type: 'sandboxHostInit',
             saveScope: info.saveScope || 'st-default',
             state: saved,
-          });
+          }, replyTarget);
           return;
         }
         if (data.type === 'sandboxSaveState') {
@@ -2189,21 +2205,99 @@
       return candidates.find((api) => api && (typeof api.generate === 'function' || typeof api.getChatMessages === 'function')) || null;
     }
 
-    function postToFrame(payload) {
-      window.postMessage(payload, '*');
+    async function runSandboxHelperGenerate(helper, genFn, opts, reqId, timeoutMs = 180000) {
+      const eventSource = getContext()?.eventSource;
+      const GEN_ENDED = 'js_generation_ended';
+      let endedResolve = null;
+      const endedPromise = new Promise((resolve) => { endedResolve = resolve; });
+      let endedWithoutText = false;
+      const endedHandler = (finalText, generationId) => {
+        try {
+          const eventPayload = { text: finalText, generation_id: generationId };
+          if (generationId && !isGenerationEndedPayloadForRequest(eventPayload, reqId)) return;
+          const normalizedText = normalizeGenerationEndedText(eventPayload, reqId);
+          if (normalizedText === null) return;
+          endedWithoutText = !normalizedText;
+          endedResolve(normalizedText);
+        } catch (e) {}
+      };
+      let listening = false;
+      const removeEndedListener = () => {
+        if (!listening) return;
+        try {
+          if (typeof eventSource?.removeListener === 'function') eventSource.removeListener(GEN_ENDED, endedHandler);
+          else if (typeof eventSource?.off === 'function') eventSource.off(GEN_ENDED, endedHandler);
+        } catch (e) {}
+        listening = false;
+      };
+      if (eventSource && typeof eventSource.on === 'function') {
+        try { eventSource.on(GEN_ENDED, endedHandler); listening = true; } catch (e) {}
+      }
+      let timedOut = false;
+      let timeoutId = null;
+      const timeoutPromise = new Promise((resolve) => {
+        timeoutId = setTimeout(() => {
+          timedOut = true;
+          resolve('__SANDBOX_TIMEOUT__');
+        }, timeoutMs);
+      });
       try {
-        const frame = document.getElementById('hatsu-st-page');
-        frame?.contentWindow?.postMessage(payload, '*');
-        const niaFrame = document.getElementById('hatsu-nia-prototype-frame');
-        niaFrame?.contentWindow?.postMessage(payload, '*');
-        const sandboxFrame = document.getElementById('hatsu-sandbox-produce-frame')
-          || frame?.contentDocument?.getElementById?.('hatsu-sandbox-produce-frame');
-        sandboxFrame?.contentWindow?.postMessage(payload, '*');
-        const freeSandboxFrame = document.getElementById('hatsu-sandbox-free-frame')
-          || frame?.contentDocument?.getElementById?.('hatsu-sandbox-free-frame');
-        freeSandboxFrame?.contentWindow?.postMessage(payload, '*');
-      } catch (error) {
-        // 忽略跨域 frame 投递失败。
+        const generatePromise = Promise.resolve(genFn.call(helper, opts));
+        const raced = await Promise.race([endedPromise, generatePromise, timeoutPromise]);
+        if (timedOut || raced === '__SANDBOX_TIMEOUT__') {
+          throw new Error('sandbox_generate_timeout');
+        }
+        let text = extractReplyTextFromGenerated(raced);
+        if (!text && !endedWithoutText) {
+          try {
+            const direct = await Promise.race([generatePromise, timeoutPromise]);
+            if (timedOut || direct === '__SANDBOX_TIMEOUT__') throw new Error('sandbox_generate_timeout');
+            text = extractReplyTextFromGenerated(direct);
+          } catch (e) {
+            if (String(e?.message || '') === 'sandbox_generate_timeout') throw e;
+          }
+        }
+        if (!text && listening && !endedWithoutText) {
+          const late = await Promise.race([endedPromise, timeoutPromise]);
+          if (timedOut || late === '__SANDBOX_TIMEOUT__') throw new Error('sandbox_generate_timeout');
+          text = extractReplyTextFromGenerated(late);
+        }
+        return text;
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        removeEndedListener();
+      }
+    }
+
+    function postToFrame(payload, replyTarget = null) {
+      const delivered = new Set();
+      const safePost = (win) => {
+        if (!win || delivered.has(win) || typeof win.postMessage !== 'function') return;
+        delivered.add(win);
+        try { win.postMessage(payload, '*'); } catch (e) {}
+      };
+      if (replyTarget && replyTarget !== window) safePost(replyTarget);
+      safePost(window);
+      const docs = [document];
+      try {
+        if (window.parent && window.parent !== window && window.parent.document) {
+          docs.push(window.parent.document);
+        }
+      } catch (e) {}
+      const frameIds = ['hatsu-st-page', 'hatsu-nia-prototype-frame', 'hatsu-sandbox-produce-frame', 'hatsu-sandbox-free-frame'];
+      for (const doc of docs) {
+        let hostPage = null;
+        try { hostPage = doc.getElementById('hatsu-st-page'); } catch (e) {}
+        for (const id of frameIds) {
+          try {
+            const el = doc.getElementById(id);
+            if (el?.contentWindow) safePost(el.contentWindow);
+          } catch (e) {}
+          try {
+            const nested = hostPage?.contentDocument?.getElementById?.(id);
+            if (nested?.contentWindow) safePost(nested.contentWindow);
+          } catch (e) {}
+        }
       }
     }
 
