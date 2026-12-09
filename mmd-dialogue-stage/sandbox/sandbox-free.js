@@ -221,7 +221,7 @@ const localBridge = {
         ...(Number(opts?.timeoutMs) > 0 ? { timeoutMs: Number(opts.timeoutMs) } : {}),
       });
       return {
-        requestId: res?.requestId || `st-${Date.now()}`,
+        requestId: opts?.requestId || res?.requestId || `st-${Date.now()}`,
         text: res?.text || res?.rawText || '',
         rawText: res?.rawText || res?.text || '',
         isFinal: true,
