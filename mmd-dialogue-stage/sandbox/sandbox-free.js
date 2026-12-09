@@ -61,7 +61,7 @@ import {
   weekdayForDay,
   writeFreeSandboxSave,
   archiveSnsPost,
-} from './sandbox-free-core.js?v=20261209-apt-morning-v1';
+} from './sandbox-free-core.js?v=20261209-cohabit-stay-v1';
 import { OUTFIT_GROUPS, SHOP_ITEMS } from './sandbox-shop-catalog.js?v=20261203-misuzu-v1';
 import { injectCostume, setLocalOutfitsAvailable, shopItem, shopItemsFor } from './sandbox-shop.js?v=20261202-force-costume-v1';
 import {
@@ -1216,12 +1216,19 @@ async function triggerCohabitationMorningScene(cohabitingEntries, fallbackNote) 
     beatStageHint(),
     `【强格式约束】严禁输出普通小说段落！必须全部由 3 到 5 个 <beat ...>...</beat> 标签组成，background 固定为 "${bg}"。偶像说话时 speaker 必须写偶像全名，且同时写 <display lang="zh">中文台词</display><tts lang="ja">日语台词</tts>。`,
     `格式样例：<beat speaker="${lead.name}" cue="talk" face="happy" look="camera" position="center" background="${bg}" shot="medium"><display lang="zh">早安，制作人。早饭刚热好，今天也一起去学园吧。</display><tts lang="ja">おはようございます、プロデューサー。朝ごはん温まったので、今日も一緒に学園へ行きましょう。</tts></beat>`,
-    '本次为清晨醒来开场，time_cost_mins 填 0 即可。',
+    '本次为清晨醒来开场，time_cost_mins 填 0 即可。若剧情里已经约好一起出门上学，请在 <world_delta> 的 companion_join 中写入对应偶像名。',
     suggestedActionPrompt(),
   ].join('\n');
   try {
     const reply = await localBridge.send(prompt, { useHistory: false, timeoutMs: 0, maxTokens: 4000 });
     const raw = reply?.rawText || reply?.text || '';
+    const parsed = parseWorldDelta(raw);
+    if (parsed.ok && parsed.delta) {
+      state = applyWorldDelta(state, { ...parsed.delta, move_with: null, move_intent: null }, { defaultMinutes: 0 });
+    }
+    state = pinPresentActors(state, state.currentLocationId, { l1Resolver: resolveRealL1 });
+    state = writeFreeSandboxSave(state);
+    renderHud();
     const clean = stripWorldDelta(raw).replace(/<options\b[^>]*>[\s\S]*?<\/options>/gi, '');
     const norm = normalizeChatReply(clean, { background: bg, preserveStaging: true });
     if (norm.ok && norm.script) {

@@ -25434,7 +25434,7 @@ ${outputContract("请写 900 字以内的完整校内傍晚场景，从抵达到
       frame.id = "hatsu-sandbox-free-frame";
       frame.title = "自由沙盒（全校自由探索）";
       frame.allow = "autoplay; fullscreen";
-      frame.src = new URL("../mmd-dialogue-stage/sandbox-free.html?host=st&v=20261209-st-reqid-fix-v1", window.HATSU_ASSET_BASE || document.baseURI).href;
+      frame.src = new URL("../mmd-dialogue-stage/sandbox-free.html?host=st&v=20261209-cohabit-stay-v1", window.HATSU_ASSET_BASE || document.baseURI).href;
       frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#10141c;z-index:2147483002;";
       frame.addEventListener("load", postSandboxTtsConfig);
       mountTarget.appendChild(frame);

@@ -1483,8 +1483,19 @@ export function scheduleIdolMeeting(state, idolNameOrId, rawLocation, { activity
 export function sleepToNextDay(state) {
   const nextDay = Math.max(1, Number(state.day) || 1) + 1;
   const nextWeather = weatherForDay(nextDay).id;
-  // Every new day begins in the producer's apartment (with cohabiting partner(s) if any).
+  // Every new day begins in the producer's apartment (with cohabiting partner(s) pinned at home).
   const startLocationId = APARTMENT_LOCATION_ID;
+  const stays = {};
+  for (const entry of Object.values(state.roster || {})) {
+    if (!entry?.cohabiting) continue;
+    stays[entry.id] = {
+      locationId: APARTMENT_LOCATION_ID,
+      activity: '在公寓准备出门',
+      pinned: true,
+      lastSeenAt: 8 * 60,
+      leaveAfterMins: 60,
+    };
+  }
   const nextState = {
     ...state,
     day: nextDay,
@@ -1494,7 +1505,7 @@ export function sleepToNextDay(state) {
     currentLocationId: startLocationId,
     companions: [],
     worldOverrides: {
-      stays: {},
+      stays,
       schedules: [],
     },
   };
