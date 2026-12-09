@@ -162,11 +162,14 @@ export function createSandboxStBridge({
   async function sendPrimaryPrompt(prompt, { userSummary = '', system = '', output = '', timeoutMs = 10 * 60 * 1000 } = {}) {
     const scope = await ensureSaveScope();
     const requestId = nextId('sbx-story');
+    const effectiveTimeout = Number(timeoutMs);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pendingPrimary.delete(requestId);
-        reject(new Error('SillyTavern 伪同层生成超时'));
-      }, timeoutMs);
+      const timer = Number.isFinite(effectiveTimeout) && effectiveTimeout > 0
+        ? setTimeout(() => {
+            pendingPrimary.delete(requestId);
+            reject(new Error('SillyTavern 伪同层生成超时'));
+          }, effectiveTimeout)
+        : null;
       pendingPrimary.set(requestId, { resolve, reject, timer });
       try {
         post({
@@ -180,7 +183,7 @@ export function createSandboxStBridge({
         });
       } catch (error) {
         pendingPrimary.delete(requestId);
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         reject(error);
       }
     });
@@ -189,11 +192,14 @@ export function createSandboxStBridge({
   async function sendQuietPrompt(prompt, { system = '', allowPresetFallback = true, timeoutMs = 10 * 60 * 1000 } = {}) {
     const scope = await ensureSaveScope();
     const requestId = nextId('sbx-quiet');
+    const effectiveTimeout = Number(timeoutMs);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pendingQuiet.delete(requestId);
-        reject(new Error('SillyTavern 静默生成超时'));
-      }, timeoutMs);
+      const timer = Number.isFinite(effectiveTimeout) && effectiveTimeout > 0
+        ? setTimeout(() => {
+            pendingQuiet.delete(requestId);
+            reject(new Error('SillyTavern 静默生成超时'));
+          }, effectiveTimeout)
+        : null;
       pendingQuiet.set(requestId, { resolve, reject, timer });
       try {
         post({
@@ -206,7 +212,7 @@ export function createSandboxStBridge({
         });
       } catch (error) {
         pendingQuiet.delete(requestId);
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         reject(error);
       }
     });

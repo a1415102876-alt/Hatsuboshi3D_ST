@@ -6,7 +6,7 @@ import { BeatPlayerApp } from '../beat-player.js?v=20261209-single-cam-fix-v1';
 import { setLivePictureOptions } from '../live-portrait.js?v=20261209-egao2-lipsync-v1';
 import { beatStageHint, createLocalChatBridge, normalizeChatReply, suggestedActionPrompt } from '../beat-chat.js?v=20261209-st-sync-v1';
 import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=20261107-tts-domain-v1';
-import { createSandboxStBridge, isSillyTavernHost } from './sandbox-st-bridge.js?v=20261208-no-timeout-v1';
+import { createSandboxStBridge, isSillyTavernHost } from './sandbox-st-bridge.js?v=20261209-st-timeout-fix-v1';
 import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from './sandbox-chat.js?v=20261209-producer-profile-v1';
 import { SANDBOX_PICTURE_KEY, applyPictureTaaToggle, normalizeSandboxPicture } from './sandbox-picture.js?v=20261105-floor-ssr-v1';
 import { loadTavernWorldbook } from '../worldbook-scan.js';
@@ -218,7 +218,7 @@ const localBridge = {
     if (stBridge) {
       const res = await stBridge.sendPrimaryPrompt(prompt, {
         system: opts?.systemPrompt || FREE_SANDBOX_SYSTEM_PROMPT,
-        timeoutMs: opts?.timeoutMs ?? 0,
+        ...(Number(opts?.timeoutMs) > 0 ? { timeoutMs: Number(opts.timeoutMs) } : {}),
       });
       return {
         requestId: res?.requestId || `st-${Date.now()}`,
@@ -238,7 +238,7 @@ function aiReady() {
 
 async function callQuietAiText({ system = '', user = '', temperature = 0.85 } = {}) {
   if (stBridge) {
-    return String(await stBridge.sendQuietPrompt(user, { system, timeoutMs: 0 }) || '').trim();
+    return String(await stBridge.sendQuietPrompt(user, { system }) || '').trim();
   }
   const settings = collectChatSettings();
   const transport = chatTransport(settings);
