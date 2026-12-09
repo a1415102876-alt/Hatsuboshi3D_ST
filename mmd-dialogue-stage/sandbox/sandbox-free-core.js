@@ -1486,9 +1486,9 @@ export function sleepToNextDay(state) {
   // Every new day begins in the producer's apartment (with cohabiting partner(s) pinned at home).
   const startLocationId = APARTMENT_LOCATION_ID;
   const stays = {};
-  for (const entry of Object.values(state.roster || {})) {
+  for (const [idolId, entry] of Object.entries(state.roster || {})) {
     if (!entry?.cohabiting) continue;
-    stays[entry.id] = {
+    stays[idolId] = {
       locationId: APARTMENT_LOCATION_ID,
       activity: '在公寓准备出门',
       pinned: true,
