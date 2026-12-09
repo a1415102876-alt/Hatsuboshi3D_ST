@@ -1235,10 +1235,11 @@ export function resolveFreeWorldLocations(state, { l1Resolver = null } = {}) {
       continue;
     }
 
-    // 2. L2 Stay (sticky while pinned, or within TTL after player left)
+    // 2. Pinned L2 Stay (prevents mid-conversation teleport while player is in the same room)
     const stay = stays[idol.id];
-    const stayActive = Boolean(stay && (stay.pinned || (now - stay.lastSeenAt <= (stay.leaveAfterMins || 30) && now >= stay.lastSeenAt)));
-    if (stayActive) {
+    const stayInCurrentRoom = Boolean(stay && stay.pinned && stay.locationId === state.currentLocationId);
+    const stayWithinTtl = Boolean(stay && (stay.pinned || (now - stay.lastSeenAt <= (stay.leaveAfterMins || 30) && now >= stay.lastSeenAt)));
+    if (stayInCurrentRoom) {
       result[idol.id] = {
         idolId: idol.id,
         name: idol.name,
@@ -1250,10 +1251,15 @@ export function resolveFreeWorldLocations(state, { l1Resolver = null } = {}) {
       continue;
     }
 
-    // 3. L2 Scheduled override matching current time window
-    const matchedSchedule = schedules.find(
-      (s) => s.idolId === idol.id && now >= s.fromMinutes && now < s.untilMinutes,
-    );
+    // 3. L2 Scheduled override matching current time window (newest schedule wins, beats unpinned stays)
+    let matchedSchedule = null;
+    for (let i = schedules.length - 1; i >= 0; i -= 1) {
+      const s = schedules[i];
+      if (s.idolId === idol.id && now >= s.fromMinutes && now < s.untilMinutes) {
+        matchedSchedule = s;
+        break;
+      }
+    }
     if (matchedSchedule) {
       result[idol.id] = {
         idolId: idol.id,
@@ -1261,6 +1267,19 @@ export function resolveFreeWorldLocations(state, { l1Resolver = null } = {}) {
         locationId: matchedSchedule.locationId,
         activity: matchedSchedule.activity,
         source: 'l2_schedule',
+        entry,
+      };
+      continue;
+    }
+
+    // 3b. Unpinned L2 Stay (still within leaveAfterMins TTL)
+    if (stayWithinTtl) {
+      result[idol.id] = {
+        idolId: idol.id,
+        name: idol.name,
+        locationId: stay.locationId,
+        activity: stay.activity,
+        source: 'l2_stay',
         entry,
       };
       continue;
@@ -1544,6 +1563,34 @@ export function applyWorldDelta(state, delta, { defaultMinutes = 15 } = {}) {
   const nextSchedules = [...(next.worldOverrides?.schedules || [])];
   let nextCompanions = [...(next.companions || [])];
 
+  const resolveFlexibleLocationId = (rawLoc, fallback = '') => {
+    const str = String(rawLoc || '').trim();
+    if (!str || /^(?:当前|原地|这里|此处|current|here)$/i.test(str)) return fallback;
+    const direct = canonicalFreeLocationId(str);
+    if (direct) return direct;
+    const intent = resolveLocationIntent(str);
+    if (intent.kind === 'exact') return intent.locationId;
+    if (intent.kind === 'ambiguous' && intent.candidates?.length) return intent.candidates[0].locationId;
+    return fallback;
+  };
+  const upsertSchedule = (entry) => {
+    // Drop older overlapping schedules for the same idol so the newest dialogue schedule always wins.
+    for (let i = nextSchedules.length - 1; i >= 0; i -= 1) {
+      const old = nextSchedules[i];
+      if (old.idolId === entry.idolId && old.fromMinutes < entry.untilMinutes && entry.fromMinutes < old.untilMinutes) {
+        nextSchedules.splice(i, 1);
+      }
+    }
+    nextSchedules.push(entry);
+    // If this schedule covers right now and places the idol elsewhere, clear any stale stay in another room.
+    if (entry.fromMinutes <= now && now < entry.untilMinutes) {
+      const stale = nextStays[entry.idolId];
+      if (stale && stale.locationId !== entry.locationId) {
+        delete nextStays[entry.idolId];
+      }
+    }
+  };
+
   // 1. Departed actors: unpin, remove from companions, optionally write short destination
   if (Array.isArray(d.departed)) {
     for (const item of d.departed) {
@@ -1551,31 +1598,41 @@ export function applyWorldDelta(state, delta, { defaultMinutes = 15 } = {}) {
       if (!idolId) continue;
       delete nextStays[idolId];
       nextCompanions = nextCompanions.filter((c) => c.idolId !== idolId);
-      const dest = typeof item === 'object' ? canonicalFreeLocationId(item?.to || item?.locationId) : '';
+      const dest = typeof item === 'object' ? resolveFlexibleLocationId(item?.to || item?.location || item?.locationId, '') : '';
       if (dest) {
-        nextSchedules.push({
+        const dur = Number(item?.duration_mins ?? item?.duration);
+        const untilRaw = parseClockText(item?.until ?? item?.untilMinutes);
+        const until = untilRaw != null && untilRaw > now
+          ? untilRaw
+          : clampMinutes(now + (Number.isFinite(dur) && dur >= 15 && dur <= 360 ? Math.round(dur) : 60), now + 60);
+        upsertSchedule({
           id: `ov-dep-${next.day}-${idolId}-${now}`,
           idolId,
           locationId: dest,
           activity: String(item?.activity || '刚刚离开前往此处').slice(0, 80),
           fromMinutes: now,
-          untilMinutes: clampMinutes(now + 60, now + 60),
+          untilMinutes: until,
           source: 'departed',
         });
       }
     }
   }
 
-  // 2. Future schedules / appointments (L2 override)
+  // 2. Future / current-window schedules & appointments (L2 override; supports Chinese place names & duration_mins)
   if (Array.isArray(d.schedules)) {
     for (const item of d.schedules) {
       const idolId = canonicalFreeIdolId(item?.idol || item?.idolId);
-      const locationId = canonicalFreeLocationId(item?.location || item?.locationId);
-      const from = parseClockText(item?.from ?? item?.fromMinutes);
-      if (!idolId || !locationId || from == null) continue;
+      const locationId = resolveFlexibleLocationId(item?.location || item?.locationId || item?.place, next.currentLocationId);
+      if (!idolId || !locationId) continue;
+      const rawFrom = item?.from ?? item?.fromMinutes;
+      const parsedFrom = rawFrom == null || /^(?:现在|此刻|now)$/i.test(String(rawFrom).trim()) ? now : parseClockText(rawFrom);
+      const from = parsedFrom != null ? parsedFrom : now;
       const untilRaw = parseClockText(item?.until ?? item?.untilMinutes);
-      const until = untilRaw != null && untilRaw > from ? untilRaw : clampMinutes(from + 60, from + 60);
-      nextSchedules.push({
+      const dur = Number(item?.duration_mins ?? item?.duration);
+      const until = untilRaw != null && untilRaw > from
+        ? untilRaw
+        : clampMinutes(from + (Number.isFinite(dur) && dur >= 15 && dur <= 480 ? Math.round(dur) : 90), from + 90);
+      upsertSchedule({
         id: `ov-sch-${next.day}-${idolId}-${from}`,
         idolId,
         locationId,
@@ -1600,13 +1657,27 @@ export function applyWorldDelta(state, delta, { defaultMinutes = 15 } = {}) {
       nextCompanions = nextCompanions.filter((c) => c.idolId !== idolId);
       if (!departedIds.has(idolId)) {
         const act = String(typeof item === 'object' ? (item?.activity || '留在此处') : '留在此处').trim().slice(0, 60) || '留在此处';
+        const dur = typeof item === 'object' ? Number(item?.duration_mins ?? item?.duration) : NaN;
+        const untilRaw = typeof item === 'object' ? parseClockText(item?.until ?? item?.untilMinutes) : null;
+        const until = untilRaw != null && untilRaw > now
+          ? untilRaw
+          : clampMinutes(now + (Number.isFinite(dur) && dur >= 15 && dur <= 480 ? Math.round(dur) : 90), now + 90);
         nextStays[idolId] = {
           locationId: next.currentLocationId,
           activity: act,
           pinned: true,
           lastSeenAt: now,
-          leaveAfterMins: 45,
+          leaveAfterMins: Math.max(45, until - now),
         };
+        upsertSchedule({
+          id: `ov-leave-${next.day}-${idolId}-${now}`,
+          idolId,
+          locationId: next.currentLocationId,
+          activity: act,
+          fromMinutes: now,
+          untilMinutes: until,
+          source: 'stay_here',
+        });
       }
     }
   }
@@ -1617,13 +1688,27 @@ export function applyWorldDelta(state, delta, { defaultMinutes = 15 } = {}) {
     // Explicit stay-in-place overrides companion status so the idol stays here instead of following or teleporting.
     nextCompanions = nextCompanions.filter((c) => c.idolId !== idolId);
     const act = String(typeof item === 'object' ? (item?.activity || '留在此处') : '留在此处').trim().slice(0, 60) || '留在此处';
+    const dur = typeof item === 'object' ? Number(item?.duration_mins ?? item?.duration) : NaN;
+    const untilRaw = typeof item === 'object' ? parseClockText(item?.until ?? item?.untilMinutes) : null;
+    const until = untilRaw != null && untilRaw > now
+      ? untilRaw
+      : clampMinutes(now + (Number.isFinite(dur) && dur >= 15 && dur <= 480 ? Math.round(dur) : 90), now + 90);
     nextStays[idolId] = {
       locationId: next.currentLocationId,
       activity: act,
       pinned: true,
       lastSeenAt: now,
-      leaveAfterMins: 45,
+      leaveAfterMins: Math.max(45, until - now),
     };
+    upsertSchedule({
+      id: `ov-stay-${next.day}-${idolId}-${now}`,
+      idolId,
+      locationId: next.currentLocationId,
+      activity: act,
+      fromMinutes: now,
+      untilMinutes: until,
+      source: 'stay_here',
+    });
   }
   if (Array.isArray(d.companion_join)) {
     for (const item of d.companion_join) {
@@ -1869,8 +1954,8 @@ export function buildFreeSandboxContext(state, { l1Resolver = null, playerText =
     '在全部 <beat> 与 <choice>...</choice> 之后，如发生时间流逝、角色离场、约定未来去向、同行变化或好感变动，再另起一行输出一个 <world_delta>{...}</world_delta> JSON（注意：<world_delta> 不可替代 <choice>，每轮依然必须输出包含 4 个 <option> 的 <choice>）：',
     '- time_cost_mins：本轮真实流逝分钟数（闲聊 5~15，深聊/活动 15~45）；',
     '- departed：本轮明确告辞离开的角色数组，如 [{"idol":"十王星南","to":"outing_shopping","activity":"去商店街"}]；',
-    '- schedules：角色口头提到的未来时段去向，如 [{"idol":"十王星南","location":"outing_shopping","from":"12:00","until":"13:00","activity":"采购"}]；',
-    '- stay_here：若本轮对话中某位偶像明确决定留在当前地点（如把同行伙伴送到目的地后她留下上课/休息），填数组，如 [{"idol":"秦谷美铃","activity":"留在教室休息"}]——会自动解除同行状态并将她的 L2 在场状态留在原地；',
+    '- schedules（L2 时段定位标签）：让对应偶像在指定时间段内稳定待在对应地点，期间不会被日常表拉回别处（把偶像送到某地、偶像留驻上课/训练或口头约定去向时务必输出）。支持中文地名或 locationId；from 可省略（默认当前时间），until 可填时钟或用 duration_mins 指定分钟数，如 [{"idol":"秦谷美铃","location":"偶像科教室","from":"09:30","until":"12:00","activity":"在教室上课休息"}]；',
+    '- stay_here：若本轮对话中某位偶像明确决定留在当前地点（如把同行伙伴送到目的地后她留下上课/休息），填数组，如 [{"idol":"秦谷美铃","activity":"留在教室休息","until":"12:00"}]——会自动解除同行状态并写入该时段的 L2 在场安排，之后你离开再回来她依然在原地；',
     '- companion_join / companion_leave：加入或结束同行的角色名数组（结束同行且未离场时也会自动留在原地，不会瞬移消失）；',
     '- move_with：若本轮对话决定立刻动身前往另一地点，填目标中文地名或 locationId（如 "咖啡馆" / "食堂" / "舞蹈室"；若未获得目标 background ID，先只演完当前地点的起身告别，系统会自动查表切场并衔接抵达剧情）；',
     '- affection_deltas：个人好感变动对象，如 {"藤田琴音": 2}（所有偶像均可上涨）；',

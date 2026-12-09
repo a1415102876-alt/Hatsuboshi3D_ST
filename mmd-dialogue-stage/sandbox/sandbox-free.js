@@ -61,7 +61,7 @@ import {
   weekdayForDay,
   writeFreeSandboxSave,
   archiveSnsPost,
-} from './sandbox-free-core.js?v=20261209-cohabit-stay-v1';
+} from './sandbox-free-core.js?v=20261209-l2-schedules-v1';
 import { OUTFIT_GROUPS, SHOP_ITEMS } from './sandbox-shop-catalog.js?v=20261203-misuzu-v1';
 import { injectCostume, setLocalOutfitsAvailable, shopItem, shopItemsFor } from './sandbox-shop.js?v=20261202-force-costume-v1';
 import {
@@ -1453,22 +1453,36 @@ function toggleCompanion(idolId) {
   if (existing) {
     // Keep the idol pinned at the current location in L2 stays instead of letting her
     // instantly teleport back to her L1 routine location!
+    const now = state.clockMinutes;
+    const until = Math.min(23 * 60 + 55, now + 90);
     const stays = {
       ...(state.worldOverrides?.stays || {}),
       [idolId]: {
         locationId: state.currentLocationId,
         activity: '刚结束同行，留在此处',
         pinned: true,
-        lastSeenAt: state.clockMinutes,
-        leaveAfterMins: 45,
+        lastSeenAt: now,
+        leaveAfterMins: 90,
       },
     };
+    const schedules = [
+      ...(state.worldOverrides?.schedules || []).filter((s) => !(s.idolId === idolId && s.fromMinutes < until && now < s.untilMinutes)),
+      {
+        id: `ov-leave-${state.day}-${idolId}-${now}`,
+        idolId,
+        locationId: state.currentLocationId,
+        activity: '刚结束同行，留在此处',
+        fromMinutes: now,
+        untilMinutes: until,
+        source: 'stay_here',
+      },
+    ].slice(-32);
     state = writeFreeSandboxSave({
       ...state,
       companions: state.companions.filter((c) => c.idolId !== idolId),
       worldOverrides: {
-        ...(state.worldOverrides || { schedules: [] }),
         stays,
+        schedules,
       },
     });
     state = writeFreeSandboxSave(pinPresentActors(state, state.currentLocationId, { l1Resolver: resolveRealL1 }));
