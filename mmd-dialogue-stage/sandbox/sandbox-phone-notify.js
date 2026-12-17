@@ -1,4 +1,5 @@
 import { PHONE_IDOL_PROFILES } from './sandbox-phone.js?v=20261208-phone-notify-v1';
+import { stickerPreview } from './sandbox-stickers.js?v=20261210-sticker-limit';
 
 // 小手机收到新消息时在页面顶部弹出的横幅通知。
 // 队列逻辑是纯函数，方便在 node 里测试；DOM 部分只在浏览器里挂载。
@@ -10,7 +11,7 @@ export const PHONE_NOTIFY_MAX_QUEUE = 4;
 
 /** 截断成横幅里的一行预览。按字符（而不是 UTF-16 单元）截，避免切坏表情。 */
 export function phoneNotifyPreview(text, max = PHONE_NOTIFY_PREVIEW_CHARS) {
-  const flat = String(text || '').replace(/\s+/g, ' ').trim();
+  const flat = stickerPreview(text);
   const chars = Array.from(flat);
   if (chars.length <= max) return flat;
   return `${chars.slice(0, Math.max(1, max - 1)).join('')}…`;
@@ -25,9 +26,9 @@ export function createPhoneNotifyQueue({ maxQueue = PHONE_NOTIFY_MAX_QUEUE } = {
   let queue = [];
   let seq = 0;
 
-  function makeItem({ idol, text, time = '' }) {
+  function makeItem({ idol, text, time = '', app = '' }) {
     seq += 1;
-    return { id: seq, idol, text: String(text || ''), preview: phoneNotifyPreview(text), time: String(time || ''), count: 1, extra: 0 };
+    return { id: seq, idol, app: app || 'LINE', text: String(text || ''), preview: phoneNotifyPreview(text), time: String(time || ''), count: 1, extra: 0 };
   }
 
   function mergeInto(item, { text, time = '' }) {
@@ -44,7 +45,7 @@ export function createPhoneNotifyQueue({ maxQueue = PHONE_NOTIFY_MAX_QUEUE } = {
       const idol = String(message?.idol || '').trim();
       const text = String(message?.text || '').trim();
       if (!idol || !text) return { item: null, shown: false };
-      const payload = { idol, text, time: message?.time };
+      const payload = { idol, text, time: message?.time, app: String(message?.app || '') };
       if (current && current.idol === idol) return { item: mergeInto(current, payload), shown: true };
       const waiting = queue.find((item) => item.idol === idol);
       if (waiting) return { item: mergeInto(waiting, payload), shown: false };
@@ -112,7 +113,7 @@ export function renderPhoneNotifyHtml(item) {
   const extra = item.extra > 0 ? `<small class="sandbox-phone-notify-extra">还有 ${Math.min(99, item.extra)} 条来自其他人的消息</small>` : '';
   return `${phoneNotifyAvatarHtml(item.idol)}
     <span class="sandbox-phone-notify-main">
-      <span class="sandbox-phone-notify-top"><span class="sandbox-phone-notify-app">LINE</span><strong>${escapeNotifyText(item.idol)}</strong>${more}${item.time ? `<time>${escapeNotifyText(item.time)}</time>` : ''}</span>
+      <span class="sandbox-phone-notify-top"><span class="sandbox-phone-notify-app">${escapeNotifyText(item.app || 'LINE')}</span><strong>${escapeNotifyText(item.idol)}</strong>${more}${item.time ? `<time>${escapeNotifyText(item.time)}</time>` : ''}</span>
       <span class="sandbox-phone-notify-text">${escapeNotifyText(item.preview)}</span>
       ${extra}
     </span>`;
@@ -164,7 +165,7 @@ export function mountPhoneNotifier({
 
   function render(item, { fresh = false } = {}) {
     card.innerHTML = renderPhoneNotifyHtml(item);
-    card.setAttribute('aria-label', `${item.idol} 发来 LINE：${item.preview}。点击打开对话`);
+    card.setAttribute('aria-label', item.app && item.app !== 'LINE' ? `${item.idol}：${item.preview}。点击查看` : `${item.idol} 发来 LINE：${item.preview}。点击打开对话`);
     el.dataset.idol = item.idol;
     el.style.transform = '';
     el.style.opacity = '';
@@ -214,11 +215,11 @@ export function mountPhoneNotifier({
     }, 220);
   }
 
-  function notify({ idol, text, time = '' } = {}) {
+  function notify({ idol, text, time = '', app = '' } = {}) {
     const name = String(idol || '').trim();
     if (!name || !String(text || '').trim()) return false;
     if (isSuppressed(name)) return false;
-    const { item, shown } = queue.push({ idol: name, text, time });
+    const { item, shown } = queue.push({ idol: name, text, time, app });
     if (!item) return false;
     if (shown && !leaving) render(item, { fresh: el.hidden });
     return true;
@@ -231,7 +232,7 @@ export function mountPhoneNotifier({
     stopTimer();
     el.hidden = true;
     paused = false;
-    if (typeof onOpen === 'function') onOpen(item.idol);
+    if (typeof onOpen === 'function') onOpen(item.idol, item);
     queue.drop(item.idol);
     queue.next((entry) => isSuppressed(entry.idol));
     showCurrent();

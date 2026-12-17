@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { createSandboxStBridge, isSillyTavernHost } from '../sandbox/sandbox-st-bridge.js';
@@ -75,6 +76,7 @@ test('createSandboxStBridge routes primary prompts to sandboxStoryPrompt and qui
   assert.equal(primary.messageId, 4);
   const sentPrimary = posted.find((p) => p.type === 'sandboxStoryPrompt');
   assert.equal(sentPrimary.userSummary, '【第3日 · 上午 · 舞蹈室】Da训练');
+  assert.equal(sentPrimary.output, '');
   assert.equal(sentPrimary.saveScope, 'chat-scope-42');
 
   const quiet = await bridge.sendQuietPrompt('plan json', { system: 'json only' });
@@ -83,4 +85,21 @@ test('createSandboxStBridge routes primary prompts to sandboxStoryPrompt and qui
   assert.equal(sentQuiet.system, 'json only');
 
   bridge.dispose();
+});
+
+test('嵌入酒馆时 LINE 回复静默注入世界书，不走对话补全预设', async () => {
+  const home = await readFile(new URL('../sandbox/sandbox-home.js', import.meta.url), 'utf8');
+  const start = home.indexOf('requestReply: stBridge');
+  const end = home.indexOf("field('sandboxPhoneBtn')", start);
+  const lineBlock = home.slice(start, end);
+  assert.match(lineBlock, /sendQuietPrompt/);
+  assert.match(lineBlock, /allowPresetFallback: false/);
+  assert.match(lineBlock, /worldbookEntries/);
+  assert.match(lineBlock, /phoneWorldbookScanHint/);
+  assert.match(lineBlock, /【世界书】|buildPhoneLineMessages/);
+  assert.doesNotMatch(lineBlock, /sendPrimaryPrompt/);
+  assert.doesNotMatch(lineBlock, /output: 'line'/);
+  assert.match(lineBlock, /await worldbookLoad/);
+  assert.match(home, /if \(stBridge\) stBridge\.requestHostState\(\);\s*loadSandboxWorldbook\(\);/);
+  assert.doesNotMatch(home, /else \{\s*loadSandboxWorldbook\(\);\s*\}/);
 });

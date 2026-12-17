@@ -5,9 +5,10 @@
  * - 两阶段生成架构：Stage A Quest Architect（纯蓝图 JSON + 前端硬质量闸门）→ Stage B Scene Director（继承 OUTING_GUIDE 演成 3D Beat）；
  * - 5 大任务拓扑原型（object_trail / two_sides / multi_day_prep / domino_chain / storylet_window）；
  * - 5 种跨系统触发原语（arrive / sns_read / item_deliver / talk_to / wait_until），自动联动 L2 位置覆写层；
- * - 关系突破羁绊任务（type: 'bond'）：直接读取 sandbox-bond-catalog.js 的 BOND_RANKS 种子，打破好感分段封顶（20 -> 45 -> 70 -> 100）。
+ * - 羁绊剧情邀约（type: 'bond'）：羁绊到了下一话的门槛（sandbox-free-bond.js），她约制作人去那一话的地点；
+ *   到了以后观看整段羁绊剧情，看完才升级（20 -> 40 -> 60 -> 80 -> 100）。
  */
-import { BOND_RANKS } from './sandbox-bond-catalog.js?v=20261202-bond-catalog-v1';
+import { freeBondStatus, markFreeBondSeenEntry } from './sandbox-free-bond.js?v=20261210-free-bond-v1';
 import { OUTING_GUIDE, OUTING_MECHANISMS } from './sandbox-outing.js?v=20261125-calendar-v1';
 import { SANDBOX_LOCATIONS, getSandboxLocation } from './sandbox-world.js?v=20261125-scenes-v2';
 import { beatStageHint, suggestedActionPrompt } from '../beat-chat.js?v=20261208-no-timeout-v1';
@@ -196,11 +197,6 @@ export const QUEST_ARCHETYPES = Object.freeze([
 const ARCHETYPE_IDS = new Set(QUEST_ARCHETYPES.map((a) => a.id));
 const TRIGGER_TYPES = new Set(['arrive', 'sns_read', 'item_deliver', 'talk_to', 'wait_until']);
 
-export const NEXT_CAP_BY_CURRENT = Object.freeze({
-  20: 45,
-  45: 70,
-  70: 100,
-});
 
 // ---------- 每日 5 个动态支线池（不再自动塞入固定内置支线） ----------
 
@@ -929,7 +925,7 @@ export function readyQuestStepsHere(state, { presentIdolIds = [] } = {}) {
 }
 
 /** Advance a quest step (or jump-complete up to `targetStepIndex`); when the final step completes, distribute dual rewards & unlock bond cap if type === 'bond'. */
-export function completeQuestStep(state, questId, { chosenOption = '', targetStepIndex = null } = {}) {
+export function completeQuestStep(state, questId, { chosenOption = '', targetStepIndex = null, bondMemory = '' } = {}) {
   const idx = (state.quests || []).findIndex((q) => q.id === questId && q.status === 'active');
   if (idx < 0) return { state, completed: false, quest: null };
 
@@ -1002,22 +998,15 @@ export function completeQuestStep(state, questId, { chosenOption = '', targetSte
     next = enableCohabitation(next, updatedQuest.cohabitTargetId);
   }
 
-  // If this is a bond breakthrough quest, raise the idol's bondCap (20 -> 45 -> 70 -> 100)!
+  // A bond invitation ends with its episode watched (sandbox-free-bond.js): the cap moves to the next episode.
   if (updatedQuest.type === 'bond' && updatedQuest.bondTargetId) {
     const id = updatedQuest.bondTargetId;
     const entry = next.roster?.[id];
-    if (entry) {
-      const curCap = Number(entry.bondCap ?? entry.unlockedCap) || 20;
-      const nextCap = Math.max(curCap, NEXT_CAP_BY_CURRENT[curCap] || 100);
-      const nextTags = updatedQuest.bondRelationTag && !entry.relationTags.includes(updatedQuest.bondRelationTag)
-        ? [...entry.relationTags, updatedQuest.bondRelationTag].slice(-8)
-        : entry.relationTags;
+    const rank = entry && freeBondStatus(entry).rank;
+    if (rank && (!updatedQuest.bondRankId || rank.id === updatedQuest.bondRankId)) {
       next = {
         ...next,
-        roster: {
-          ...next.roster,
-          [id]: { ...entry, bondCap: nextCap, unlockedCap: nextCap, relationTags: nextTags },
-        },
+        roster: { ...next.roster, [id]: markFreeBondSeenEntry(entry, rank, { day: next.day, memory: bondMemory }) },
       };
     }
   }
@@ -1059,8 +1048,10 @@ export function completeQuestStep(state, questId, { chosenOption = '', targetSte
 export function resolveQuestEarly(state, questRef, { chosenOption = '提前当面解决' } = {}) {
   const key = String(questRef || '').trim();
   if (!key) return { state, completed: false, quest: null };
+  // Bond episodes are watched on their own (sandbox-free-bond.js), never resolved from chat.
   const target = (state.quests || []).find((q) => (
     q.status === 'active'
+    && q.type !== 'bond'
     && (q.id === key || q.title === key || q.title.includes(key) || key.includes(q.title))
   ));
   if (!target || !target.steps?.length) return { state, completed: false, quest: null };
@@ -1071,30 +1062,30 @@ export function resolveQuestEarly(state, questRef, { chosenOption = '提前当�
 }
 
 /**
- * Automatically enqueue a Bond Breakthrough Quest (`type: 'bond'`) ONLY for
- * produced idols (`entry.isProduced === true`) whose affection reaches their
- * current `unlockedCap` (20 / 45 / 70), reusing handcrafted story seeds from
- * `sandbox-bond-catalog.js`. Also prunes any legacy active bond quests whose
- * target idol has not been signed as produced yet.
+ * Keep one bond invitation (`type: 'bond'`) per produced idol whose next bond
+ * episode is ready (sandbox-free-bond.js: bond reached the episode's threshold
+ * and its condition is met). She invites the producer to that episode's place;
+ * watching the episode there completes it. Invitations for idols who are no
+ * longer produced, for episodes already watched, and old cap-based ones
+ * (`bond_<id>_cap_<n>`) are dropped.
  */
 export function ensureBondBreakthroughQuests(state) {
   let next = state;
-  const staleBondIds = new Set();
+  const stale = new Set();
   for (const q of next.quests || []) {
     if (q.type !== 'bond' || q.status !== 'active') continue;
-    const targetId = q.bondTargetId || q.keyActors?.[0];
-    if (!next.roster?.[targetId]?.isProduced) {
-      staleBondIds.add(q.id);
-    }
+    const target = next.roster?.[q.bondTargetId || q.keyActors?.[0]];
+    const status = target?.isProduced ? freeBondStatus(target) : null;
+    if (!status?.ready || q.bondRankId !== status.rank.id) stale.add(q.id);
   }
-  if (staleBondIds.size > 0) {
+  if (stale.size > 0) {
     next = {
       ...next,
-      quests: (next.quests || []).filter((q) => !staleBondIds.has(q.id)),
+      quests: (next.quests || []).filter((q) => !stale.has(q.id)),
       worldOverrides: {
         ...(next.worldOverrides || { stays: {}, schedules: [] }),
         schedules: (next.worldOverrides?.schedules || []).filter(
-          (s) => ![...staleBondIds].some((id) => String(s.id || '').startsWith(`quest-${id}-`)),
+          (s) => ![...stale].some((id) => String(s.id || '').startsWith(`q-l2-${id}-`)),
         ),
       },
     };
@@ -1103,36 +1094,33 @@ export function ensureBondBreakthroughQuests(state) {
   const created = [];
   for (const entry of Object.values(next.roster || {})) {
     if (!entry.isProduced) continue;
-    const cap = Number(entry.bondCap ?? entry.unlockedCap) || 20;
-    if (cap >= 100 || (Number(entry.bond) || 0) < cap) continue;
-    const questId = `bond_${entry.idolId}_cap_${cap}`;
+    const status = freeBondStatus(entry);
+    if (!status.ready) continue;
+    const rank = status.rank;
+    const questId = `bond_${entry.idolId}_rank_${rank.id}`;
     if ((next.quests || []).some((q) => q.id === questId)) continue;
-
-    const catalog = BOND_RANKS[entry.name] || [];
-    const tierIndex = cap === 20 ? 0 : cap === 45 ? 1 : 2;
-    const seedEntry = catalog[tierIndex] || catalog[0] || null;
-    const locId = canonicalFreeLocationId(seedEntry?.locationId) || 'outing_cafe';
+    const locId = canonicalFreeLocationId(rank.locationId) || 'outing_cafe';
     const placeLabel = getSandboxLocation(locId)?.label || '咖啡馆';
-    const title = seedEntry?.title ? `羁绊突破 · ${seedEntry.title}` : `与${entry.short}的深入交谈`;
-
+    const title = `羁绊剧情 · ${rank.title}`;
     const bondQuest = {
       id: questId,
       type: 'bond',
       bondTargetId: entry.idolId,
-      bondRelationTag: seedEntry?.stage || '关系更进一步',
+      bondRankId: rank.id,
+      bondRelationTag: rank.stage,
       archetype: 'storylet_window',
       mechanisms: ['多层反差', '关系留白'],
       title,
-      surfaceGoal: `赴${entry.name}的邀约，前往${placeLabel}见面`,
-      hiddenTruth: seedEntry?.seed || `${entry.name}想向你敞开心扉，确认彼此之间的信任`,
+      surfaceGoal: `赴${entry.name}的邀约，去${placeLabel}见面`,
+      hiddenTruth: rank.seed,
       keyActors: [entry.idolId],
       keyItems: [],
       steps: [
         {
           id: 'b1',
-          summary: `${entry.name}发来消息约你在「${placeLabel}」见面（突破担当羁绊上限 ${cap} → ${NEXT_CAP_BY_CURRENT[cap] || 100}）`,
+          summary: `${entry.name}约你在「${placeLabel}」见面（羁绊剧情第 ${rank.id} 话《${rank.title}》）`,
           trigger: { type: 'arrive', locationId: locId, fromMinutes: 8 * 60, untilMinutes: 22 * 60 },
-          obstacle: '需要制作人亲自到场，耐心倾听她的真实想法',
+          obstacle: '',
           l2Schedule: {
             idolId: entry.idolId,
             locationId: locId,
@@ -1140,16 +1128,11 @@ export function ensureBondBreakthroughQuests(state) {
             untilMinutes: 22 * 60,
             activity: `在${placeLabel}等你赴约`,
           },
-          choicePivot: [
-            '认真倾听并正面肯定她的努力与独特魅力',
-            '用轻松温柔的语气帮她卸下防备',
-          ],
+          choicePivot: ['观看羁绊剧情'],
         },
       ],
       rewards: {
-        bond: { [entry.idolId]: 5 },
-        memoryHooks: [{ idolId: entry.idolId, text: `在${placeLabel}完成了「${title}」，关系更进一步` }],
-        gameplay: { stat: 'Vo', amount: 10, note: `${entry.name}的信任加深，解锁下一档关系阶梯` },
+        bond: { [entry.idolId]: 3 },
       },
     };
     next = activateQuest(next, bondQuest);

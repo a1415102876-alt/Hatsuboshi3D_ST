@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>偶像漫游 · Gakumas Player</title>
+<link rel="icon" href="data:,">
+<script type="importmap">
+{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
+</script>
+<style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#192021;color:#fff;font:14px system-ui,"Microsoft YaHei",sans-serif}
+    #view{display:block;width:100vw;height:100dvh;cursor:grab;touch-action:none}
+    #view:active{cursor:grabbing}
+    aside{position:fixed;right:16px;top:16px;background:#121d20ec;padding:10px;border-radius:12px;pointer-events:none;text-align:center}
+    #map{display:block;width:min(240px,40vw,42vh);height:auto}
+    aside small{font-size:12px}
+    @media(max-width:680px){aside{top:92px;right:8px}}
+    header,nav,output{position:fixed;background:#121d20e8;box-shadow:0 3px 18px #1112;border:1px solid #fff2}
+    header{left:16px;top:16px;padding:12px 16px;border-radius:12px}
+    small{color:#b8cacd;display:block;margin-top:5px}
+    nav,output{left:50%;transform:translateX(-50%);border-radius:14px;padding:6px;display:flex;align-items:center;gap:4px}
+    nav{bottom:20px;max-width:96vw;flex-wrap:wrap;justify-content:center;width:max-content}
+    output{top:46%;padding:14px 20px}
+    [hidden]{display:none}
+    button,select{border:0;border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit;padding:10px 13px}
+    option{color:#111}
+    button:hover,select:hover{background:#fff2}
+    button[aria-pressed="true"]{background:#a7f4d3;color:#0e3830;font-weight:600}
+    @media(max-width:650px){header{top:8px;left:8px}nav{bottom:8px}button,select{padding:9px}}
+</style>
+<canvas id="view"></canvas>
+<aside hidden>
+    <canvas id="map" width="480" height="480"></canvas>
+    <small><span style="color:#ffba72">● 原生</span>　<span style="color:#82caff">● 补充</span>　<span style="color:#a7f4d3">● 玩家</span>　<span style="color:#ff9bbc">● 咲季</span></small>
+</aside>
+<header><strong>花海咲季</strong>　<span id="status">准备中</span>　<span id="location"></span>
+<small>拖动环视 · WASD 移动 · 滚轮前后走 · R 一起复位</small></header>
+<output>正在加载场景…</output>
+<nav hidden>
+    <select aria-label="场景">
+        <option value="hallway-00-00">后台走廊 00-00</option>
+        <option value="hallway-01-00">后台走廊 01-00</option>
+        <option value="hallway-00-01">后台走廊 00-01</option>
+        <option value="classroom-00-00">教室 · 室内</option>
+    </select>
+    <button id="left">左翼</button><button id="right">右翼</button>
+    <button id="original">原始</button><button id="repaired">补全</button>
+    <button id="follow" aria-pressed="true">看向咲季</button>
+    <button id="pause">暂停漫游</button>
+    <button id="collisions" aria-pressed="false">碰撞图</button>
+    <button id="reset">复位</button>
+    <button onclick="location.href='./exploration-scenes.html'">全场景清单</button>
+    <button onclick="location.href='./exploration-visit.html'">放学后的教室</button>
+</nav>
+<script type="module" src="./exploration-preview.js"></script>
+</html>

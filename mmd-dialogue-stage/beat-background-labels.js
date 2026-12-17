@@ -204,6 +204,7 @@ export const BEAT_BACKGROUND_LABELS = Object.freeze({
     'env_3d_adv_hifstage-01-00': 'H.I.F 舞台 · 场景 2',
     'env_3d_adv_hotspring-00-00': '温泉浴池',
     'env_3d_adv_jsna001-00': '十王星南的剧情舞台',
+    'env_3d_adv_mall-00-00': '购物中心中庭',
     'env_3d_adv_offstage-00-00': '演出后台',
     'env_3d_adv_offstage-01-00': '演出后台 · 场景 2',
     'env_3d_adv_riverbed-00-00': '河岸',
@@ -273,6 +274,7 @@ export const BEAT_BACKGROUND_LABELS = Object.freeze({
     'env_3d_prod_rooftop-01-00': '制作模式学园天台',
     'env_3d_prod_schoolgarden-01-01': '制作模式学园花园',
     'env_3d_prod_schoolroom-01-00': '制作模式班级教室',
+    'env_3d_adv_producerroom-00-00': '制作人的房间',
     'env_3d_prod_schoolroom-01-02': '制作模式班级教室 · 场景 2',
 });
 

@@ -1,17 +1,18 @@
-import { listBeatJobs, loadBeatJob } from '../beat-local-jobs.js';
-import { BeatPlayerApp } from '../beat-player.js?v=20261202-profile-bytes';
+import { listBeatJobs, loadBeatJob } from '../beat-local-jobs.js?v=20261214-browser-jobs-v1';
+import { BeatPlayerApp } from '../beat-player.js?v=20261214-editor-player-v1';
 import { writeBeatAudioVolumes } from '../beat-audio.js';
-import { setLivePictureOptions } from '../live-portrait.js?v=20261202-profile-bytes';
-import { createLocalChatBridge, normalizeChatReply, playerChatScene } from '../beat-chat.js?v=producer-voice-v1';
+import { setLivePictureOptions } from '../live-portrait.js?v=20261214-editor-player-v1';
+import { createLocalChatBridge, normalizeChatReply, playerChatScene } from '../beat-chat.js?v=20261215-thought-sig-v1';
 import { createChatMemoryPanel } from './chat-memory-panel.js?v=20261107-chat-memory-v1';
 import { mountResourceMonitor } from '../resource-monitor.js?v=20261108-resource-monitor-v1';
-import { loadTavernWorldbook } from '../worldbook-scan.js?v=20261024-worldbook-v1';
+import { activateTavernWorldbook, loadTavernWorldbook } from '../worldbook-scan.js?v=20261024-worldbook-v1';
 import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=irodori-tts-v1';
 import { createIrodoriSpeech, IRODORI_CHARACTERS, readIrodoriConnection, readIrodoriVoices, saveIrodoriConnection, saveIrodoriVoices } from '../irodori-tts.js?v=irodori-connection-v1';
-import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from '../sandbox/sandbox-chat.js?v=20261106-player-chat-v1';
+import { createSandboxStBridge, isSillyTavernHost } from '../sandbox/sandbox-st-bridge.js?v=20261217-st-host-v1';
+import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from '../sandbox/sandbox-chat.js?v=20261216-gemini-toggle-v1';
 import { aaLevel } from '../gakumas-aa.js?v=20261105-aa-level-v1';
-import { SANDBOX_PICTURE_KEY, normalizeSandboxPicture } from '../sandbox/sandbox-picture.js?v=20261105-floor-ssr-v1';
-import { buildWeirdContinuationPrompt, buildWeirdScriptPrompt, compactGeneratedBeatStaging, extractClosedBeatScript, prepareDirectBeatScript, prepareGeneratedJapaneseScript, WEIRD_SCRIPT_MODE } from '../sandbox/sandbox-weird-script.js?v=pr-merge-20261122';
+import { SANDBOX_PICTURE_KEY, normalizeSandboxPicture } from '../sandbox/sandbox-picture.js?v=20261214-editor-player-v1';
+import { buildWeirdContinuationPrompt, buildWeirdScriptPrompt, compactGeneratedBeatStaging, extractClosedBeatScript, normalizeWeirdLanguage, prepareDirectBeatScript, prepareGeneratedJapaneseScript, stripProducerTts, WEIRD_SCRIPT_MODE } from '../sandbox/sandbox-weird-script.js?v=20261214-editor-player-v2';
 import { clearCustomBackground, loadCustomBackgroundImage, prepareCustomBackgroundFile, readCustomBackground, saveCustomBackground, setCustomBackgroundEnabled } from '../custom-background.js?v=20261112-custom-background-v3';
 import { appendBeatScript, GP_MODE, gpModeCopy, gpModeUsesAi, normalizeGpMode, readFullScriptFile, readGpDraft, summarizeBeatScript, writeGpDraft } from './gakumas-player-model.js?v=full-script-import-v1';
 
@@ -19,12 +20,46 @@ const field = id => document.getElementById(id);
 const volumeInputs = document.querySelectorAll('[data-beat-volume]');
 const EDITOR_RESULT_KEY = 'hatsuBeatEditorResult';
 const EDITOR_RESULT_NAME_KEY = 'hatsuBeatEditorResultName';
+const PRODUCER_VOICE_KEY = 'hatsuProducerVoiceEnabledV1';
+const OUTPUT_LANGUAGE_KEY = 'hatsuWeirdOutputLanguageV1';
+const EXPERIMENTAL_3D_KEY = 'hatsuWeirdExperimental3dV1';
 const CANCELLED_MESSAGE = '已取消闲聊生成';
 
-const localPlayer = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname);
+function readExperimental3dStaging() {
+  try { return localStorage.getItem(EXPERIMENTAL_3D_KEY) === 'true'; } catch { return false; }
+}
 
+function writeExperimental3dStaging(enabled) {
+  try { localStorage.setItem(EXPERIMENTAL_3D_KEY, enabled ? 'true' : 'false'); } catch {}
+}
+
+function readProducerVoiceEnabled() {
+  try {
+    const raw = localStorage.getItem(PRODUCER_VOICE_KEY);
+    return raw === null ? true : raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function writeProducerVoiceEnabled(enabled) {
+  try { localStorage.setItem(PRODUCER_VOICE_KEY, enabled ? 'true' : 'false'); } catch {}
+}
+
+function readOutputLanguage() {
+  try { return normalizeWeirdLanguage(localStorage.getItem(OUTPUT_LANGUAGE_KEY)); } catch { return 'zh'; }
+}
+
+function writeOutputLanguage(lang) {
+  try { localStorage.setItem(OUTPUT_LANGUAGE_KEY, normalizeWeirdLanguage(lang)); } catch {}
+}
+
+const localPlayer = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname);
+const stHost = isSillyTavernHost();
+
+const worldbookCache = new Map();
+const worldbookPromises = new Map();
 let worldbook = [];
-let worldbookPromise = null;
 let irodoriDraft = {};
 let irodoriCheck = null;
 
@@ -33,7 +68,12 @@ function selectedChatIdolName() {
   return select?.selectedOptions?.[0]?.textContent?.trim() || '藤田琴音';
 }
 
-const bridge = createLocalChatBridge({
+function hasCustomApiSettings() {
+  const stored = readStoredFreeChatSettings();
+  return Boolean(String(stored.baseUrl || '').trim() && String(stored.model || '').trim());
+}
+
+const localBridge = createLocalChatBridge({
   getSettings: () => ({ ...buildSandboxChatSettings(readStoredFreeChatSettings(), {
     idolName: selectedChatIdolName(),
     worldbookEntries: worldbook,
@@ -42,6 +82,110 @@ const bridge = createLocalChatBridge({
   onExchange: (idol, exchange) => chatMemory.remember(idol, exchange),
   onHistoryError: (error, action) => chatMemory.reportError(error, action),
 });
+
+const stBridge = stHost ? createSandboxStBridge({
+  onTtsConfig(config) {
+    if (!config || typeof config !== 'object') return;
+    applyFishTtsSettings(config, {
+      persist: true,
+      irodori: localPlayer ? createIrodoriSpeech(readIrodoriVoices(), undefined, readIrodoriConnection()) : null,
+      onError: message => showToast(String(message || '角色语音播放失败')),
+    });
+    app?.refreshBeatVoices?.();
+  },
+}) : null;
+
+function raceAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new Error(CANCELLED_MESSAGE));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new Error(CANCELLED_MESSAGE));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      (error) => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
+}
+
+async function sendViaStHost(prompt, options = {}) {
+  const text = String(prompt || '').trim();
+  if (!text) throw new Error('提示词为空');
+  const useWorldbook = options.useWorldbook !== false;
+  const useHistory = options.useHistory !== false;
+  const idol = options.characterName == null ? selectedChatIdolName() : String(options.characterName || '').trim();
+  const entries = Array.isArray(options.worldbookEntries) ? options.worldbookEntries : worldbook;
+  const systemParts = [];
+  const baseSystem = Object.prototype.hasOwnProperty.call(options, 'systemPrompt')
+    ? String(options.systemPrompt || '').trim()
+    : '';
+  if (baseSystem) systemParts.push(baseSystem);
+  const profile = useHistory ? String(chatMemory.profile() || '').trim() : '';
+  if (profile) systemParts.push(`【制作人档案】\n${profile}`);
+  let historyText = '';
+  if (useHistory) {
+    try {
+      const saved = await chatMemory.context(idol, text);
+      if (saved?.memories) systemParts.push(`【相关记忆】\n${saved.memories}`);
+      if (Array.isArray(saved?.history) && saved.history.length) {
+        historyText = saved.history
+          .slice(-8)
+          .map(turn => `${turn.role === 'assistant' ? (idol || '偶像') : '制作人'}：${turn.content}`)
+          .join('\n');
+      }
+    } catch (error) {
+      chatMemory.reportError?.(error, 'read');
+    }
+  }
+  if (useWorldbook && entries.length) {
+    const activated = activateTavernWorldbook(entries, [text, historyText].filter(Boolean), {
+      characterName: idol,
+      userName: '制作人',
+    });
+    const lore = activated.map(item => item.content).filter(Boolean).join('\n\n');
+    if (lore) systemParts.push(lore);
+  }
+  if (historyText) systemParts.push(`【最近对话】\n${historyText}`);
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 180000;
+  const rawText = await raceAbort(
+    stBridge.sendQuietPrompt(text, {
+      system: systemParts.join('\n\n'),
+      allowPresetFallback: true,
+      timeoutMs,
+    }),
+    options.signal,
+  );
+  if (useHistory && idol) {
+    try {
+      await chatMemory.remember(idol, { user: text, assistant: rawText });
+    } catch (error) {
+      chatMemory.reportError?.(error, 'write');
+    }
+  }
+  return { text: rawText, rawText };
+}
+
+const bridge = {
+  requestContext: (...args) => localBridge.requestContext(...args),
+  historyFor: name => localBridge.historyFor(name),
+  clear: name => localBridge.clear(name),
+  dispose: () => { localBridge.dispose(); stBridge?.dispose(); },
+  async send(prompt, options = {}) {
+    if (stBridge && !hasCustomApiSettings()) {
+      return sendViaStHost(prompt, options);
+    }
+    return localBridge.send(prompt, options);
+  },
+};
+
+if (stHost) {
+  const sandboxLink = field('gpSandboxLink');
+  if (sandboxLink) sandboxLink.hidden = true;
+  const brand = document.querySelector('.gp-brand');
+  if (brand) brand.setAttribute('href', `${location.pathname}${location.search}`);
+  const apiNote = field('gpApiSettingsNote');
+  if (apiNote) apiNote.textContent = '当前已接入 SillyTavern 酒馆接口，留空即直接使用酒馆当前模型与预设；若填写下方地址与模型，则优先使用自定义接口。';
+}
 
 const chatMemory = createChatMemoryPanel({
   selectedIdol: selectedChatIdolName,
@@ -66,8 +210,27 @@ applyFishTtsSettings(resolveFishTtsSettings(), {
   onError: message => showToast(String(message || '角色语音播放失败')),
 });
 
-const app = new BeatPlayerApp(document, { loadSample: false, chatBridge: bridge });
+const app = new BeatPlayerApp(document, { loadSample: false, chatBridge: bridge, producerVoiceEnabled: readProducerVoiceEnabled() });
 app.chatBackground = () => playerChatScene().background;
+if (field('gpGenerateProducerVoice')) {
+  field('gpGenerateProducerVoice').checked = readProducerVoiceEnabled();
+  field('gpGenerateProducerVoice').addEventListener('change', (e) => {
+    const on = Boolean(e.target.checked);
+    writeProducerVoiceEnabled(on);
+    app.setProducerVoiceEnabled(on);
+    if (field('gpProducerVoiceEnabled')) field('gpProducerVoiceEnabled').checked = on;
+  });
+}
+if (field('gpOutputLanguage')) {
+  field('gpOutputLanguage').value = readOutputLanguage();
+  field('gpOutputLanguage').addEventListener('change', (e) => { writeOutputLanguage(e.target.value); });
+}
+if (field('gpExperimental3dStaging')) {
+  field('gpExperimental3dStaging').checked = readExperimental3dStaging();
+  field('gpExperimental3dStaging').addEventListener('change', (e) => {
+    writeExperimental3dStaging(Boolean(e.target.checked));
+  });
+}
 app.chatContext = () => playerChatScene().context;
 const resourceMonitor = mountResourceMonitor({
   app,
@@ -278,16 +441,26 @@ function setMode(mode) {
 }
 
 function chatSettingsReady() {
-  const stored = readStoredFreeChatSettings();
-  return Boolean(String(stored.baseUrl || '').trim() && String(stored.model || '').trim());
+  if (stHost) return true;
+  return hasCustomApiSettings();
 }
 
-async function ensureWorldbook() {
-  if (worldbook.length) return worldbook;
-  worldbookPromise ||= loadTavernWorldbook('初星学园').catch(() => []);
-  const loaded = await worldbookPromise;
-  worldbook = (Array.isArray(loaded) ? loaded : []).filter(entry => String(entry?.comment || '') !== '编年史');
-  return worldbook;
+async function ensureWorldbook({ experimental3d = false } = {}) {
+  const bookName = experimental3d ? '初星学园' : '初星学园-classic';
+  if (worldbookCache.has(bookName)) {
+    worldbook = worldbookCache.get(bookName);
+    return worldbook;
+  }
+  if (!worldbookPromises.has(bookName)) {
+    worldbookPromises.set(bookName, loadTavernWorldbook(bookName)
+      .catch(() => (bookName !== '初星学园' ? loadTavernWorldbook('初星学园') : []))
+      .catch(() => []));
+  }
+  const loaded = await worldbookPromises.get(bookName);
+  const filtered = (Array.isArray(loaded) ? loaded : []).filter(entry => String(entry?.comment || '') !== '编年史');
+  worldbookCache.set(bookName, filtered);
+  worldbook = filtered;
+  return filtered;
 }
 
 async function generate({ continuation = false } = {}) {
@@ -321,6 +494,9 @@ async function generate({ continuation = false } = {}) {
   const closedExisting = extractClosedBeatScript(existing);
   const expanding = view.mode === GP_MODE.EXPAND;
   const japaneseText = expanding ? '' : field('gpJapaneseText').value.trim();
+  const generateProducerVoice = field('gpGenerateProducerVoice') ? field('gpGenerateProducerVoice').checked : readProducerVoiceEnabled();
+  const outputLanguage = normalizeWeirdLanguage(field('gpOutputLanguage')?.value || readOutputLanguage());
+  const experimental3d = field('gpExperimental3dStaging') ? field('gpExperimental3dStaging').checked : readExperimental3dStaging();
   const irodoriCharacters = app.tts?.getIrodoriCharacters?.();
   const prompt = continuation
     ? buildWeirdContinuationPrompt({
@@ -331,12 +507,18 @@ async function generate({ continuation = false } = {}) {
       text,
       japaneseText,
       irodoriCharacters,
+      producerVoice: generateProducerVoice,
+      language: outputLanguage,
+      experimental3d,
     })
     : buildWeirdScriptPrompt({
       mode: expanding ? WEIRD_SCRIPT_MODE.EXPAND : WEIRD_SCRIPT_MODE.FULL,
       text,
       japaneseText,
       irodoriCharacters,
+      producerVoice: generateProducerVoice,
+      language: outputLanguage,
+      experimental3d,
     });
   const bridgeOptions = {
     timeoutMs: 300000,
@@ -345,13 +527,14 @@ async function generate({ continuation = false } = {}) {
     useHistory: false,
     systemPrompt: '',
     characterName: '',
+    requestProtocol: 'standard',
     normalizeOptions,
     signal: view.controller.signal,
   };
   try {
     if (view.mode === GP_MODE.EXPAND) {
       bridgeOptions.useWorldbook = true;
-      bridgeOptions.worldbookEntries = await ensureWorldbook();
+      bridgeOptions.worldbookEntries = await ensureWorldbook({ experimental3d });
     }
     const payload = await bridge.send(prompt, bridgeOptions);
     const raw = String(payload?.rawText || payload?.text || '');
@@ -364,7 +547,8 @@ async function generate({ continuation = false } = {}) {
     const closed = extractClosedBeatScript(normalized.script);
     if (!closed.count) throw Object.assign(new Error('没有收到完整的 Beat，请重试。'), { rawText: raw });
     const prepared = prepareGeneratedJapaneseScript(closed.script, japaneseText);
-    const generated = compactGeneratedBeatStaging(prepared, continuation ? closedExisting : undefined);
+    const compacted = compactGeneratedBeatStaging(prepared, continuation ? closedExisting : undefined);
+    const generated = generateProducerVoice ? compacted : stripProducerTts(compacted);
     script.value = continuation ? appendBeatScript(closedExisting.script, generated) : generated;
     if (!continuation) view.scriptName = '';
     view.continuable = closed.hasOpenBeat;
@@ -382,7 +566,8 @@ async function generate({ continuation = false } = {}) {
         setStatus('gpComposeStatus', validationError.message, 'error');
         return;
       }
-      const generated = compactGeneratedBeatStaging(prepared, continuation ? closedExisting : undefined);
+      const compacted = compactGeneratedBeatStaging(prepared, continuation ? closedExisting : undefined);
+      const generated = generateProducerVoice ? compacted : stripProducerTts(compacted);
       script.value = continuation ? appendBeatScript(closedExisting.script, generated) : generated;
       if (!continuation) view.scriptName = '';
       view.continuable = true;
@@ -414,7 +599,7 @@ function openEditor() {
   sessionStorage.setItem('hatsuBeatEditorSource', String(field('gpScript')?.value || '').trim());
   sessionStorage.setItem('hatsuBeatEditorName', view.scriptName);
   sessionStorage.setItem('hatsuBeatEditorReturn', `${location.pathname}${location.search}`);
-  location.href = './beat-editor.html?from=gakumas-player';
+  location.href = stHost ? './beat-editor.html?from=gakumas-player&host=st' : './beat-editor.html?from=gakumas-player';
 }
 
 function consumeEditorResult() {
@@ -738,8 +923,10 @@ function openSettings() {
   field('gpApiBase').value = stored.baseUrl || '';
   field('gpApiModel').value = stored.model || '';
   field('gpApiKey').value = stored.apiKey || '';
+  if (field('gpGeminiJailbreak')) field('gpGeminiJailbreak').checked = stored.requestProtocol === 'meowssiah';
   const voice = resolveFishTtsSettings();
   field('gpTtsEnabled').checked = Boolean(voice.enabled);
+  if (field('gpProducerVoiceEnabled')) field('gpProducerVoiceEnabled').checked = readProducerVoiceEnabled();
   field('gpTtsProxy').value = voice.proxyUrl || '';
   field('gpTtsModel').value = voice.model || '';
   field('gpTtsKey').value = voice.apiKey || '';
@@ -829,6 +1016,7 @@ function saveSettings() {
     model: field('gpApiModel').value,
     apiKey: field('gpApiKey').value,
   }, { allowEmpty: true });
+  next.requestProtocol = field('gpGeminiJailbreak')?.checked ? 'meowssiah' : 'standard';
   localStorage.setItem(SANDBOX_CHAT_SETTINGS_KEY, JSON.stringify(next));
   const previousVoice = resolveFishTtsSettings();
   const previousIrodori = localPlayer ? readIrodoriVoices() : {};
@@ -845,17 +1033,26 @@ function saveSettings() {
     irodori: localPlayer ? createIrodoriSpeech(localVoices, undefined, connection) : null,
     onError: message => showToast(String(message || '角色语音播放失败')),
   });
+  const previousProducerVoice = readProducerVoiceEnabled();
+  const nextProducerVoice = field('gpProducerVoiceEnabled') ? field('gpProducerVoiceEnabled').checked : previousProducerVoice;
+  writeProducerVoiceEnabled(nextProducerVoice);
+  app.setProducerVoiceEnabled(nextProducerVoice);
+  if (field('gpGenerateProducerVoice')) field('gpGenerateProducerVoice').checked = nextProducerVoice;
   const changed = Object.keys(previousVoice).some(key => previousVoice[key] !== voice[key])
+    || previousProducerVoice !== nextProducerVoice
     || JSON.stringify(previousIrodori) !== JSON.stringify(localVoices)
     || JSON.stringify(previousConnection) !== JSON.stringify(connection);
   if (changed) app.refreshBeatVoices();
   field('gpTtsProxy').value = voice.proxyUrl || '';
   const picture = savePicture();
-  const chatText = next.baseUrl && next.model ? 'AI 接口已记下。' : 'AI 接口未填写，扩写时再补也可以。';
+  const chatText = next.baseUrl && next.model
+    ? 'AI 接口已记下。'
+    : (stHost ? 'AI 接口已直连 SillyTavern 酒馆。' : 'AI 接口未填写，扩写时再补也可以。');
   const aaText = `抗锯齿：${aaLevel(picture.aa).label}。`;
   const blurText = picture.motionBlur ? '运动模糊：开。' : '运动模糊：关。';
   const fontText = `台词字号：${picture.dialogueFontSize} px。`;
-  setStatus('gpSettingsStatus', `设置已保存在本机。${chatText}${aaText}${blurText}${fontText}${fishTtsStatus(voice)}`, 'ok');
+  const producerVoiceText = nextProducerVoice ? '制作人语音：开。' : '制作人语音：关（播台词音效）。';
+  setStatus('gpSettingsStatus', `设置已保存在本机。${chatText}${aaText}${blurText}${fontText}${producerVoiceText}${fishTtsStatus(voice)}`, 'ok');
 }
 
 // --- Custom background -----------------------------------------------------

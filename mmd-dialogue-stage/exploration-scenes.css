@@ -1,0 +1,87 @@
+*{box-sizing:border-box}
+:root{--ink:#18334b;--teal:#116b78;--muted:#536c7a;--pad:clamp(12px,1.5vw,24px);--panel:300px}
+body{margin:0;overflow:hidden;font:14px/1.45 "Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:#274156}
+#view{display:block;width:100vw;height:100dvh;cursor:grab;touch-action:none}
+#view:active{cursor:grabbing}
+button,input{border:0;font:inherit;color:inherit;background:none}
+button,a{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;text-decoration:none;padding:9px 12px;border-radius:9px}
+button:disabled{cursor:default;opacity:.45}
+button:not(:disabled):hover{background:#daeae9}
+button[aria-pressed=true],button[aria-pressed=true]:hover,#retry,#story{background:var(--teal);color:white}
+:focus-visible,.find:focus-within{outline:3px solid #efa45f;outline-offset:1px}
+svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9;flex:none}
+.paper,dialog{border:1px solid #fff9;background:#fffcf6f5;border-radius:15px;box-shadow:0 5px 24px #10233b30;backdrop-filter:blur(14px)}
+header{position:fixed;top:var(--pad);left:var(--pad);right:var(--pad);display:flex;align-items:start;justify-content:space-between;pointer-events:none}
+header>*{pointer-events:auto}
+nav,#toggle{display:flex;align-items:center;padding:5px;gap:3px}
+#toggle{padding:12px 15px;gap:10px;font-size:16px;height:50px;width:var(--panel)}
+#toggle>svg:first-child{color:var(--teal);width:22px;height:22px}
+#toggle[aria-expanded=false]{width:auto}
+#toggle[aria-expanded=true] .fold{transform:rotate(180deg)}
+#count{margin-left:auto;font:600 13px system-ui;color:var(--muted)}
+#catalog{position:fixed;z-index:2;left:var(--pad);top:calc(var(--pad) + 59px);bottom:var(--pad);width:var(--panel);display:flex;flex-direction:column;padding:13px 0 6px}
+#campus{margin:0 13px 10px;justify-content:space-between;flex:none}
+#campus[aria-pressed=false]{background:#deeeeb;color:var(--teal)}
+#campus[aria-pressed=false]:hover{background:#c4dfdf}
+#campus small{font-weight:500}
+.find{display:flex;align-items:center;margin:0 12px;background:#e9efef;border-radius:10px;padding:9px;color:var(--muted);gap:6px}
+input{width:100%;min-width:0}
+.find input:focus{outline:0;color:var(--ink)}
+#groups{display:flex;padding:10px 12px;gap:2px}
+#groups button{flex:1;padding:6px 0;font-size:13px}
+#list{border-top:1px solid #cbd8da;overflow:auto;scrollbar-width:thin;scrollbar-color:#acc2c6 transparent;overscroll-behavior:contain}
+#list>div{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:9px 12px 9px 15px;border-bottom:1px solid #18334b16;flex-wrap:wrap}
+#list .current{background:#d9eeeb;box-shadow:inset 4px 0 var(--teal)}
+#list .place{padding:4px 0;line-height:1.5;text-align:left}
+#list .place:hover{color:var(--teal);background:none;text-decoration:underline;text-underline-offset:3px}
+#list span{display:flex;gap:5px;flex-wrap:wrap}
+#list span button{font-size:12px;border-radius:7px;padding:5px 8px}
+#list span button[aria-pressed=false]{background:#e5eaea;color:var(--muted);font-weight:500}
+#list span button[aria-pressed=false]:hover{background:#c4dfdf;color:var(--ink)}
+#list p{margin:24px 14px;text-align:center;color:var(--muted)}
+footer,#loading,#toast{position:fixed;left:50%;transform:translateX(-50%);text-align:center}
+footer{bottom:var(--pad);display:grid;justify-items:center;gap:8px;width:max-content;max-width:95vw;pointer-events:none}
+#station,#story{pointer-events:auto}
+#returnCampus{position:fixed;right:var(--pad);top:calc(var(--pad) + 59px);color:var(--teal)}
+#doorPrompt{pointer-events:auto;background:var(--teal);color:white;gap:9px;padding:11px 19px;box-shadow:0 4px 16px #10233b38;font-size:16px}
+#doorPrompt:hover{background:#0c5363}
+kbd{display:inline-grid;place-items:center;font:600 14px system-ui;width:22px;height:22px;border:1px solid;border-radius:6px}
+#roomPicker{padding:14px 18px 18px;width:min(330px,90vw)}
+#roomPicker::backdrop{background:#10233b52}
+#roomPicker form{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#roomPicker h2{margin:0 6px;font-size:19px}
+#roomPicker form button{padding:8px}
+#rooms{display:grid;gap:7px}
+#rooms button{justify-content:start;gap:12px;background:#e4efed;padding:13px 15px}
+#rooms button:hover{background:#cce4e1}
+#rooms kbd{color:var(--teal)}
+#rooms button::after{content:"";margin-left:auto;width:7px;height:7px;border:solid var(--teal);border-width:2px 2px 0 0;transform:rotate(45deg)}
+#station{display:flex;align-items:center;gap:10px;padding:8px;min-width:305px;max-width:100%;justify-content:space-between}
+#station button{color:var(--teal);padding:10px 9px}
+#station button svg{width:22px;height:22px}
+.label{display:flex;align-items:center;justify-content:center;gap:9px}
+strong{font-size:16px}
+#time{font-size:12px;color:var(--teal);font-weight:bold;white-space:nowrap}
+#position{font:12px/1.5 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--muted);margin-top:3px;white-space:pre}
+#hint,#toast{background:#11283fcb;color:white;font-size:12px;white-space:nowrap;padding:6px 14px;border-radius:20px}
+#toast{top:14%;font-size:14px}
+#loading{top:45%;display:flex;align-items:center;gap:10px;padding:14px 20px;max-width:min(415px,90vw)}
+#retry{flex:none}
+.spinner{width:18px;height:18px;border:2px solid #bdd8d8;border-top-color:var(--teal);border-radius:50%;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(1turn)}}
+dialog{width:min(380px,90vw);color:var(--ink)}
+dialog input{margin:12px 0;background:#e9efef;padding:10px}
+[hidden]{display:none!important}
+@media(max-width:1030px) and (min-width:701px){
+    body:has(#toggle[aria-expanded=true]) :is(footer,#loading,#toast){left:calc(50% + var(--panel)/2)}
+}
+@media(max-width:700px){
+    :root{--pad:9px;--panel:min(312px,95vw)}
+    #toggle,#toggle[aria-expanded=true]{width:auto;font-size:13px;gap:5px;padding:8px 10px;height:42px}
+    #copy svg,#count,.fold{display:none}
+    nav{font-size:12px;padding:4px;gap:0}
+    nav button{padding:7px}
+    #catalog{top:59px}
+    #hint{font-size:11px;white-space:normal}
+    #loading{width:max-content}
+}

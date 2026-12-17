@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4d7b0">
-  <title>初星自由沙盒</title>
+  <title>Hatsuboshi Days · 初星日常</title>
   <link rel="stylesheet" href="./beat-player.css?v=20261106-hide-2d-floor-v1">
   <link rel="stylesheet" href="./sandbox-home.css?v=20261208-phone-notify-v1">
   <style>
@@ -34,42 +34,9 @@
     .free-start-idols[hidden] { display: none; }
     .free-start-idols .free-pill-btn { padding: 6px 12px; background: #fff; border-color: rgba(43,36,32,.12); }
     .free-start-idols .free-pill-btn.is-active { background: #ff6b2b; color: #fff; border-color: #ff6b2b; }
-    /* Top bar: current place */
-    .free-time-pill { cursor: default; }
-    .free-place-chip {
-      flex: 0 0 auto; align-self: center; display: grid; gap: 1px; min-height: 38px; padding: 5px 14px;
-      border: 0; border-radius: 20px; color: #fff; background: #e45e8d; box-shadow: 0 5px 10px rgba(173, 60, 103, .22);
-      text-align: left; cursor: pointer; font: inherit;
-    }
-    .free-place-chip small { font-size: 8px; opacity: .82; }
-    .free-place-chip strong { font-size: 12px; white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
-    .free-place-chip:hover { background: #ff6b2b; }
-    /* Right rail badges and bottom-left menu */
-    /* The produce page's rail and corner rules are more specific; restate them for this page. */
-    .sandbox-home-app .sandbox-side-actions.free-side-rail { top: 92px; }
-    .sandbox-home-app .sandbox-corner-actions.free-corner-actions { top: auto; bottom: 96px; left: 10px; right: auto; }
-    .free-side-rail i[hidden] { display: none; }
-    .free-side-rail button.is-suggested span { color: #fff; background: #ff6b2b; border-color: #fff; animation: free-pulse 1.6s ease-in-out infinite; }
-    @keyframes free-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,43,.55); } 50% { box-shadow: 0 0 0 8px rgba(255,107,43,0); } }
-    @media (prefers-reduced-motion: reduce) { .free-side-rail button.is-suggested span { animation: none; } }
-    .free-side-rail svg, .free-corner-actions svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-    .free-corner-actions { justify-content: flex-start; }
-    .free-corner-actions > button { display: grid; place-items: center; }
-    .free-menu {
-      position: absolute; left: 0; bottom: 46px; display: grid; min-width: 150px; padding: 6px; gap: 2px;
-      border-radius: 14px; background: #fffaf3; box-shadow: 0 10px 30px rgba(0,0,0,.25); pointer-events: auto;
-    }
-    .free-menu[hidden] { display: none; }
-    .free-menu button, .free-menu a {
-      border: 0; border-radius: 9px; padding: 8px 12px; background: transparent; color: #2b2420;
-      font: inherit; font-size: 13px; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer;
-    }
-    .free-menu button:hover, .free-menu a:hover { background: #ffe2d1; color: #c8440a; }
-    /* Starter checklist */
     .free-guide-card {
-      position: absolute; left: 16px; top: 232px; z-index: 13; width: min(290px, 70vw); max-height: calc(100% - 420px); overflow: auto;
-      border-radius: 16px; background: rgba(255, 250, 243, .95); color: #2b2420;
-      box-shadow: 0 10px 28px rgba(0,0,0,.22); border: 1px solid rgba(255,107,43,.3); overflow: hidden;
+      border-radius: 16px; color: #2b2420;
+      box-shadow: 0 10px 28px rgba(0,0,0,.22); border: 1px solid rgba(255,107,43,.3);
     }
     .free-guide-card[hidden] { display: none; }
     .free-guide-card header { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: linear-gradient(115deg, #ffb51f, #ff7a2f 55%, #ff4d8a); color: #fff; }
@@ -96,26 +63,70 @@
     }
     .sp-sns-post-action:hover { filter: brightness(1.06); }
     .free-modal-head h2 small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: #8a7a6c; }
-    .free-present-bar {
-      position: absolute; top: 96px; left: 16px; z-index: 12; display: flex; flex-wrap: wrap; gap: 6px;
-      max-width: min(560px, calc(100% - 100px));
-    }
-    .free-actor-chip {
-      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
-      background: rgba(25, 22, 32, 0.78); color: #fff; font-size: 12px; border: 1px solid rgba(255,255,255,0.18);
-      backdrop-filter: blur(8px);
-    }
-    .free-actor-chip button {
-      border: 0; border-radius: 999px; padding: 2px 7px; font-size: 11px; font-weight: 700;
-      background: rgba(255,255,255,0.18); color: #fff; cursor: pointer;
-    }
-    .free-actor-chip button:hover { background: #ff6b2b; }
-    .free-actor-chip .is-tag { color: #ffd38c; font-weight: 700; }
     .free-modal {
       position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center;
       background: rgba(16, 14, 22, 0.68); backdrop-filter: blur(6px); padding: 16px;
     }
     .free-modal[hidden] { display: none; }
+    .free-bond-rankup {
+      position: fixed; top: 84px; right: 84px; z-index: 105; width: min(400px, 86vw); display: flex; flex-direction: column; gap: 8px;
+      background: rgba(255, 250, 243, 0.97); color: #2b2420; border-radius: 16px; padding: 14px 16px;
+      box-shadow: 0 14px 40px rgba(0,0,0,0.3); border: 1px solid rgba(255,77,138,0.45); animation: free-bond-in .5s ease-out;
+    }
+    .free-bond-rankup[hidden] { display: none; }
+    @keyframes free-bond-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+    .free-bond-rankup > small { color: #ff6b2b; font-weight: 800; letter-spacing: .12em; }
+    .free-bond-rankup h2 { margin: 0; font-size: 16px; }
+    .free-bond-stage { margin: 0; color: #8a7a6c; font-weight: 700; }
+    .free-bond-row { display: grid; grid-template-columns: 52px 1fr; gap: 8px; line-height: 1.6; font-size: 13px; }
+    .free-bond-row b { color: #c8440a; }
+    .free-bond-row.is-perk { background: #fff0e4; border-radius: 10px; padding: 8px 10px; }
+    .free-bond-rankup button { align-self: flex-end; }
+    .free-roster-grid.is-main { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }
+    .free-main-card { border: 1px solid rgba(43,36,32,0.12); border-top: 4px solid var(--idol, #ff6b2b); border-radius: 14px; padding: 12px 14px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+    .free-main-card > header { display: flex; align-items: center; gap: 10px; }
+    .free-main-card > header strong { display: block; font-size: 15px; }
+    .free-main-card > header small { color: #8a7a6c; font-size: 11px; }
+    .free-main-block { border-radius: 10px; background: #fffaf3; padding: 10px 12px; }
+    .free-main-block h4 { margin: 0 0 8px; font-size: 13px; }
+    .free-main-block.is-bond h4 { color: #d6336c; }
+    .free-main-block.is-song h4 { color: #6b4dff; }
+    .free-main-block.is-debut h4 { color: #c8440a; }
+    .free-song-action { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .free-song-action:empty { display: none; }
+    .free-song-action button:disabled { opacity: .45; cursor: not-allowed; }
+    .free-song-action small { color: #8a7a6c; line-height: 1.5; }
+    .free-song-notes-box summary { cursor: pointer; font-size: 12px; font-weight: 700; color: #6b4dff; margin-bottom: 4px; }
+    .free-song-steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 12px; }
+    .free-song-steps li { flex: 1; text-align: center; padding: 6px 4px; border-radius: 999px; background: #f2e8dc; color: #9a8a7c; font-size: 12px; font-weight: 700; }
+    .free-song-steps li.is-done { background: #dff4e8; color: #2e8a57; }
+    .free-song-steps li.is-current { background: #ff6b2b; color: #fff; }
+    .free-song-next { margin: 0 0 8px; font-size: 13px; line-height: 1.6; }
+    .free-song-next b { color: #c8440a; margin-right: 8px; }
+    .free-song-next em { font-style: normal; color: #9a8a7c; }
+    .free-song-demo { margin: 0 0 8px; font-size: 12px; color: #6e625a; }
+    .free-song-meter { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; font-size: 12px; font-weight: 700; color: #5b4c42; }
+    .free-song-meter i { position: relative; flex: 1; height: 10px; border-radius: 999px; background: #f2e8dc; overflow: visible; }
+    .free-song-meter b { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, #ff7a2f, #ff4d8a); }
+    .free-song-meter u { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: #c9b8a8; }
+    .free-song-meter u.is-seen { background: #3bb273; }
+    .free-song-demo-form { display: grid; gap: 6px; width: 100%; }
+    .free-song-demo-form label { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; }
+    .free-song-demo-form select { padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(43,36,32,0.18); background: #fff; font-size: 12px; }
+    .free-song-notes { margin: 0 0 10px; padding-left: 18px; font-size: 12px; line-height: 1.6; }
+    .free-song-notes small { color: #9a8a7c; margin-right: 6px; }
+    .free-song-lyrics summary { cursor: pointer; font-size: 12px; font-weight: 700; color: #c8440a; }
+    .free-song-lyrics pre { white-space: pre-wrap; font-family: inherit; font-size: 12px; line-height: 1.7; max-height: 40vh; overflow: auto; background: #fff; border-radius: 10px; padding: 10px 12px; }
+    .free-idol-bond { font-size: 12px; margin: 2px 0; }
+    .free-idol-bond summary { cursor: pointer; font-weight: 700; color: #c8440a; }
+    .free-idol-bond ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+    .free-idol-bond li { display: grid; grid-template-columns: 16px 1fr; gap: 4px; color: #9a8a7c; }
+    .free-idol-bond li span { display: flex; flex-direction: column; }
+    .free-idol-bond li em, .free-idol-bond li i { font-style: normal; font-size: 11px; }
+    .free-idol-bond li.is-seen, .free-idol-bond li.is-ready { color: #2b2420; }
+    .free-idol-bond li.is-seen b { color: #3bb273; }
+    .free-idol-bond li.is-ready b { color: #ff4d8a; }
+    .free-idol-bond li i { color: #c8440a; }
     .free-modal-card {
       width: min(980px, 94vw); max-height: 88vh; overflow: auto; border-radius: 18px;
       background: #fffaf3; color: #2b2420; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.35);
@@ -138,7 +149,7 @@
     .free-badge.is-produced { background: #ffe2d1; color: #c8440a; }
     .free-badge.is-lover { background: #ffd8e8; color: #b51f63; }
     .free-badge.is-l2 { background: #dff2ff; color: #0b5d99; }
-    .free-map-surface { width: 100%; min-height: 460px; border-radius: 12px; overflow: hidden; background: #1d1a24; }
+    .free-map-surface { width: 100%; border-radius: 12px; overflow: hidden; background: #1d1a24; }
     .free-map-tabs { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
     .free-quick-places { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
     .free-quick-places button {
@@ -146,27 +157,11 @@
       padding: 4px 10px; font-size: 12px; cursor: pointer;
     }
     .free-quick-places button:hover { background: #ff6b2b; color: #fff; border-color: #ff6b2b; }
-    .free-quest-hook-bar {
-      position: absolute; top: 96px; right: 84px; z-index: 14; display: flex; flex-direction: column; gap: 8px;
-      max-width: min(320px, 42vw);
-    }
-    .free-quest-hook-card {
-      background: rgba(255, 250, 243, 0.94); color: #2b2420; border-radius: 14px; padding: 10px 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.22); border: 1px solid rgba(255,107,43,0.35); font-size: 12px;
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    .free-quest-hook-card strong { font-size: 13px; color: #c8440a; }
-    .free-quest-hook-card button {
-      border: 0; border-radius: 9px; padding: 6px 10px; font-size: 12px; font-weight: 700; text-align: left;
-      background: #ff6b2b; color: #fff; cursor: pointer;
-    }
-    .free-quest-hook-card button:hover { background: #e85a1c; }
     .free-key-items { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; padding: 8px 10px; border-radius: 10px; background: #f6ede1; font-size: 12px; }
     .free-sns-card {
       border: 1px solid rgba(43,36,32,0.12); border-radius: 12px; padding: 12px 14px; background: #fff;
       margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px;
     }
-    .free-activity-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
     .free-move-picker {
       display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px;
       padding: 6px 10px; border-radius: 12px; background: rgba(25,22,32,0.82); color: #fff;
@@ -179,31 +174,15 @@
     }
     .free-move-picker button:hover { background: #e85a1c; }
     .free-move-picker .is-dismiss { background: rgba(255,255,255,0.16); font-weight: 600; }
-    /* The speaker plate sits on the dialogue card's top edge: keep the actions above it. */
-    .free-activity-bar:not(:empty) { margin-bottom: 26px; }
-    .free-activity-btn {
-      border: 1px solid rgba(255,255,255,0.28); background: rgba(25,22,32,0.78); color: #fff;
-      border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
-      backdrop-filter: blur(8px);
-    }
-    .free-activity-btn:hover { background: #ff6b2b; border-color: #ff6b2b; }
+    .free-activity-btn:disabled { opacity: .5; cursor: wait; }
     @media (max-width: 767px) {
-      /* Phones: the camera button sits at top 104px / left 80px, the playback buttons on the right
-         from about two thirds down; keep the overlays in the gaps and the checklist to one step. */
-      .free-present-bar { top: 140px; left: 8px; max-width: calc(100% - 70px); }
-      .free-actor-chip { flex-wrap: wrap; }
-      .free-quest-hook-bar { top: auto; bottom: 230px; right: 60px; max-width: calc(100% - 76px); }
-      .free-guide-card { top: 184px; left: 8px; width: min(230px, calc(100% - 70px)); max-height: none; }
-      .free-guide-card li:not(.is-current) { display: none; }
       .free-guide-card li p { font-size: 11px; }
       .free-guide-card footer { padding-bottom: 8px; }
-      .sandbox-home-app .sandbox-side-actions.free-side-rail { top: 128px; gap: 4px; }
-      .sandbox-home-app .sandbox-side-actions.free-side-rail button { min-height: 48px; }
-      .sandbox-home-app .sandbox-corner-actions.free-corner-actions { bottom: 300px; left: 8px; }
-      .free-place-chip { padding-inline: 10px; }
-      .free-place-chip strong { max-width: 5.5em; }
     }
-    .free-live-frame { width: 100%; height: min(68vh, 560px); border: 0; border-radius: 12px; background: #000; }
+    .free-live-tools { position: absolute; top: 12px; right: 14px; z-index: 1; display: flex; gap: 8px; }
+    .free-live-tools button { padding: 7px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; opacity: .6; }
+    .free-live-tools button:hover, .free-live-tools button:focus-visible { opacity: 1; }
+    .free-live-tools button[hidden] { display: none; }
     .free-map-subplaces {
       margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px;
       background: #fff4ea; border: 1px solid rgba(255,107,43,0.32);
@@ -441,6 +420,39 @@
     .kotone-thought-box pre {
       margin: 8px 0 2px; white-space: pre-wrap; word-break: break-word; font: 12px/1.6 'Microsoft YaHei UI', sans-serif; color: #4b3a28; max-height: 220px; overflow: auto;
     }
+    .free-memory-list {
+      display: flex; flex-direction: column; gap: 10px; max-height: 54vh; overflow-y: auto; padding-right: 4px;
+    }
+    .free-memory-card {
+      border: 1px solid #eadbc6; border-radius: 14px; background: #fffdf9; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .free-memory-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .free-memory-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .free-memory-tag {
+      font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+      background: #fff2dc; color: #8c5a18; border: 1px solid #f0d7ac;
+    }
+    .free-memory-tag.is-sub {
+      background: #f4eee6; color: #6f5d4b; border-color: #e5d8c8; font-weight: 700;
+    }
+    .free-memory-text {
+      margin: 0; font-size: 13px; line-height: 1.7; color: #36281c; white-space: pre-wrap; word-break: break-word;
+    }
+    .free-memory-player {
+      margin: 0; font-size: 12px; line-height: 1.5; color: #7a541f; background: #fff8eb;
+      border-left: 3px solid #e9a83b; padding: 5px 9px; border-radius: 6px;
+    }
+    .free-memory-editor {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid #e0cba8; background: #fff; color: #2f2419; font: inherit; font-size: 13px; line-height: 1.6; resize: vertical;
+    }
+    .free-memory-empty {
+      padding: 28px 16px; text-align: center; color: #8b7762; font-size: 13px; line-height: 1.7;
+      border: 1px dashed #e5d6c1; border-radius: 14px; background: #fffcf7;
+    }
   </style>
   <script type="importmap">
     {
@@ -450,11 +462,19 @@
       }
     }
   </script>
+  <link rel="stylesheet" href="./sandbox/sandbox-phone-jobs.css?v=20261210-rider-v1">
+  <link rel="stylesheet" href="./sandbox/sandbox-phone-shop.css?v=20261212-shop-gameplay-v1">
+  <link rel="stylesheet" href="./sandbox/sandbox-tcg-shop.css?v=20261213-zindex-fix-v1">
+  <link rel="stylesheet" href="./sandbox/sandbox-photo.css?v=20261213-photo-layers-v5">
+  <link rel="stylesheet" href="./sandbox/sandbox-rider-app.css?v=20261210-rider-v1">
+  <link rel="stylesheet" href="./sandbox/sandbox-job-fastfood.css?v=20261210-fastfood-job-v1">
+  <link rel="stylesheet" href="./sandbox/sandbox-job-va11.css?v=20261210-va11-p0">
+  <link rel="stylesheet" href="./sandbox/sandbox-free-layout.css?v=20261214-hud-v2">
 </head>
 <body class="sandbox-home-page">
-  <main class="sandbox-home-app">
+  <main class="sandbox-home-app" data-free-mode="explore">
     <section id="freeStart" class="sandbox-start free-start" hidden>
-      <h1>初星自由沙盒</h1>
+      <h1>Hatsuboshi Days<small style="display:block;font-size:.42em;font-weight:600;letter-spacing:.12em;opacity:.72;margin-top:4px;">初星日常 · 学园偶像自由沙盒</small></h1>
       <p class="free-start-lead">没有排好的日程，时间按分钟流动。在学园里自由走动、偶遇偶像，和心仪的她成为搭档。</p>
       <div class="free-start-section">
         <h2>开局方式</h2>
@@ -478,16 +498,70 @@
       <a class="sandbox-start-player-link" href="./sandbox-home.html">返回育成模式 · 初星日常</a>
     </section>
 
-    <header class="sandbox-topbar">
-      <div id="freeDayChip" class="sandbox-day-chip" aria-label="日期"><small id="freeWeekday">周一</small><strong id="freeDay">1</strong></div>
-      <div class="sandbox-time-pill free-time-pill"><small id="freeWeather">晴朗</small><strong id="freeClock">上午 08:00</strong></div>
-      <div class="sandbox-resource-strip" aria-label="当前资源">
-        <span title="体力：训练、打工会消耗，吃饭和睡觉恢复"><b>体力</b><strong id="freeEnergy">100/100</strong></span>
-        <span title="初星币：打工和委托获得，用于吃饭、送礼、约会"><b>初星币</b><strong id="freeCoins">1200</strong></span>
-        <span title="已签约的担当人数"><b>担当</b><strong id="freeProducedCount">0</strong></span>
+    <header class="free-hud hud-head">
+      <div class="stamp paper">
+        <div id="freeDayChip" class="date" aria-label="日期"><small>DAY</small><b id="freeDay">01</b></div>
+        <div class="clock">
+          <small><span id="freeWeekday">周一</span><svg id="freeSunnyIcon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M20 4l-1.5 1.5m-13 13L4 20 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0"/></svg><span id="freeWeather">晴</span></small>
+          <b id="freeClock">08:00</b>
+        </div>
+        <button type="button" id="freePlaceChip" class="loc" title="打开学园地图"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6 3V6"/></svg><span id="freePlaceName">上学路</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <button type="button" id="freePlaceChip" class="free-place-chip" aria-label="打开地图移动"><small>当前位置</small><strong id="freePlaceName">上学路</strong></button>
+      <div class="res paper">
+        <span title="体力 · 训练、打工消耗，吃饭和睡觉恢复"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg><b id="freeEnergy">100</b><small id="freeEnergyCap">/ 100</small></span>
+        <span title="初星币 · 打工和委托获得，可用于吃饭、送礼、约会"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7l4 5-4 5-4-5z"/></svg><b id="freeCoins">1,200</b></span>
+      </div>
+      <nav class="nav paper">
+        <button type="button" id="freeQuestBtn" aria-label="任务"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 19V5a2 2 0 0 1 2-2h13v14H6a2 2 0 0 0 0 4h13v-4M9 8h6m-6 4h4"/></svg><span>任务</span><i id="freeQuestBadge" hidden></i></button>
+        <button type="button" id="freePhoneBtn" aria-label="手机"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3ZM11 18h2"/></svg><span>手机</span><i id="freePhoneBadge" hidden></i></button>
+        <button type="button" id="freeMenuBtn" aria-label="菜单" data-sheet="freeMenu"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>菜单</span></button>
+      </nav>
     </header>
+
+    <dialog id="freeSheet" aria-labelledby="freeSheetTitle">
+      <header><h2 id="freeSheetTitle"></h2><button type="button" aria-label="关闭" id="freeSheetClose"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M5 5l14 14m0-14L5 19"/></svg></button></header>
+      <div class="sheet-body">
+        <div id="freePeople" data-title="互动" hidden>
+          <div id="freePresentBar" class="free-present-bar" aria-label="当前在场偶像"></div>
+        </div>
+        <div id="freeActions" data-title="此处行动" hidden>
+          <div id="freeQuestActionBar" class="free-quest-hook-bar" aria-label="此处可触发的任务"></div>
+          <div id="freeActivityBar" class="free-activity-bar" aria-label="此处可执行行动"></div>
+          <div class="sheet-links">
+            <button type="button" data-shortcut="freePlaceChip"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6 3V6"/></svg>学园地图</button>
+            <button type="button" data-shortcut="freeSleepBtn">回公寓休息</button>
+          </div>
+        </div>
+        <div id="freeGuide" data-title="入学手帖" hidden>
+          <aside id="freeGuideCard" class="free-guide-card" aria-label="开局引导" hidden>
+            <header><small>开局引导</small><strong id="freeGuideProgress">0 / 5</strong><button type="button" id="freeGuideToggle" aria-expanded="true" aria-label="收起开局引导">−</button></header>
+            <ol id="freeGuideList"></ol>
+            <footer><button type="button" id="freeGuideDismiss">不需要引导</button></footer>
+          </aside>
+        </div>
+        <div id="freeMenu" data-title="菜单" hidden>
+          <p><span id="freeSceneLabel"></span>　担当 <b id="freeProducedCount">0</b> 人</p>
+          <div class="sheet-links">
+            <button type="button" id="freeMapBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/></svg></span><b>地图</b></button>
+            <button type="button" id="freeRosterBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><circle cx="16.5" cy="9.5" r="2.4"/><path d="M15.5 14.2c2.4.1 4.3 1.6 5 4.3"/></svg></span><b>名录</b></button>
+            <button type="button" id="freeMemoryBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 0 5 22z"/><path d="M5 4.5v15A2.5 2.5 0 0 1 7.5 17h11"/><path d="M9 9h6M9 12.5h4.5"/></svg></span><b>记忆</b><i id="freeMemoryBadge" hidden></i></button>
+            <button type="button" id="freeSleepBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg></span><b>休息</b></button>
+            <button type="button" id="freeViewBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>视角解锁</button>
+          </div>
+          <div class="sheet-grid">
+            <button type="button" id="freeMenuSavesBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg><span><b>存档 / 读档</b><small>槽位 · 导出</small></span></button>
+            <button type="button" id="freeMenuProfileBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.2"/><path d="M5.5 19c1.2-3.2 3.6-4.8 6.5-4.8s5.3 1.6 6.5 4.8"/></svg><span><b>个人档案</b><small>名称 · 额外设定</small></span></button>
+            <button type="button" id="freeMenuPresetBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 9h6M9 12h4"/></svg><span><b>琴音预设</b><small>提示词链 · 幕后思考</small></span></button>
+            <button type="button" id="freeMenuSettingsBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span><b>设置</b><small>API · 语音 · 画面</small></span></button>
+            <button type="button" id="freeMenuCheatBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg><span><b>状态修改器</b><small>演示 · 改好感/数值/瞬移</small></span></button>
+            <button type="button" id="freeReplayIntroBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.8h3.8"/><path d="M10.5 9.5v5l4-2.5z"/></svg><span><b>重看开场</b><small>回放开局剧情</small></span></button>
+            <button type="button" id="freeShowGuideBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-3.5L6 20z"/><path d="m9.5 10 1.8 1.8 3.4-3.4"/></svg><span><b>入学手帖</b><small>新手任务清单</small></span></button>
+            <button type="button" id="freeResetBtn" class="is-danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg><span><b>重新开局</b><small>清空当前进度</small></span></button>
+            <a href="./sandbox-home.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 4 12l6 6"/><path d="M4 12h11a5 5 0 0 1 0 10h-1"/></svg><span><b>返回主页</b><small>育成模式 · 模式选择</small></span></a>
+          </div>
+        </div>
+      </div>
+    </dialog>
 
     <section class="sandbox-stage-wrap" aria-label="自由沙盒三维舞台">
       <div id="beatStage" class="beat-stage sandbox-stage" data-shot="medium">
@@ -496,41 +570,26 @@
         <div class="stage-light stage-light-right"></div>
         <div class="stage-floor"></div>
         <div class="stage-vignette"></div>
-        <div class="sandbox-scene-label"><span class="sandbox-live-dot"></span><span id="freeSceneLabel">上学路</span></div>
-        <div id="freePresentBar" class="free-present-bar" aria-label="当前在场偶像"></div>
-        <div id="freeQuestActionBar" class="free-quest-hook-bar" aria-label="此处可触发的任务"></div>
-        <aside id="freeGuideCard" class="free-guide-card" aria-label="开局引导" hidden>
-          <header><small>开局引导</small><strong id="freeGuideProgress">0 / 5</strong><button type="button" id="freeGuideToggle" aria-expanded="true" aria-label="收起开局引导">−</button></header>
-          <ol id="freeGuideList"></ol>
-          <footer><button type="button" id="freeGuideDismiss">不需要引导</button></footer>
-        </aside>
-        <div class="sandbox-side-actions sandbox-side-right free-side-rail" aria-label="右侧入口">
-          <button type="button" id="freeMapBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/></svg></span><b>地图</b></button>
-          <button type="button" id="freeQuestBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.5 5.4 5.9.6-4.4 4 1.2 5.8L12 16.1 6.8 19l1.2-5.8-4.4-4 5.9-.6z"/></svg></span><b>任务</b><i id="freeQuestBadge" hidden></i></button>
-          <button type="button" id="freePhoneBtn" aria-label="打开手机"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><circle cx="12" cy="18" r="1"/></svg></span><b>手机</b><i id="freePhoneBadge" hidden></i></button>
-          <button type="button" id="freeRosterBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><circle cx="16.5" cy="9.5" r="2.4"/><path d="M15.5 14.2c2.4.1 4.3 1.6 5 4.3"/></svg></span><b>名录</b></button>
-          <button type="button" id="freeProfileBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.2c.9-2.2 2.5-3.2 4.5-3.2s3.6 1 4.5 3.2"/></svg></span><b>档案</b></button>
-          <button type="button" id="freeSleepBtn"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg></span><b>休息</b></button>
-        </div>
-        <div class="sandbox-corner-actions free-corner-actions">
-          <button type="button" id="freeMenuBtn" aria-label="菜单" aria-expanded="false" aria-controls="freeMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
-          <button type="button" id="freeSavesBtn" aria-label="存档 / 读档" title="存档 / 读档"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg></button>
-          <button type="button" id="freeSettingsBtn" aria-label="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg></button>
-          <div id="freeMenu" class="free-menu" role="menu" hidden>
-            <button type="button" role="menuitem" id="freeMenuSavesBtn">存档 / 读档（槽位 & 导出）</button>
-            <button type="button" role="menuitem" id="freeMenuProfileBtn">个人档案（名称 / 额外设定）</button>
-            <button type="button" role="menuitem" id="freeMenuSettingsBtn">设置（API / 语音 / 画面）</button>
-            <button type="button" role="menuitem" id="freeReplayIntroBtn">重看开场</button>
-            <button type="button" role="menuitem" id="freeShowGuideBtn">显示开局引导</button>
-            <button type="button" role="menuitem" id="freeResetBtn">重新开局</button>
-            <a role="menuitem" href="./sandbox-home.html">返回育成模式</a>
+        <div class="free-hud hud-foot">
+          <aside class="note" aria-label="今日手帖">
+            <div class="label"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 1Q13 11 23 12 13 13 12 23 11 13 1 12 11 11 12 1Z"/></svg><span id="freeNoteLabel"></span></div>
+            <h2 id="freeNoteTitle"></h2>
+            <p id="freeNoteDetail"></p>
+            <button type="button" class="sun" id="freeNoteGo"><span></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+          </aside>
+          <div>
+            <div class="who" id="freeWho" hidden><span></span><b></b></div>
+            <div class="act">
+              <button type="button" class="ink" id="freeTalkBtn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 6q0-3 3-3h12q3 0 3 3v9q0 3-3 3h-7l-6 4v-4q-2 0-2-3ZM8 9h8m-8 4h5"/></svg><span>交谈</span></button>
+              <button type="button" class="white" id="freeInteractBtn" data-sheet="freePeople"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM3 21q1-6 9-6t9 6"/></svg>互动</button>
+              <button type="button" class="white" id="freeActionBtn" data-sheet="freeActions"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>此处行动</button>
+            </div>
           </div>
         </div>
 
         <div class="sandbox-story-chrome is-visible">
           <div class="sandbox-dialogue-stack">
             <div id="freeMovePickerBar" class="free-move-picker" hidden></div>
-            <div id="freeActivityBar" class="free-activity-bar" aria-label="此处可执行行动"></div>
             <div id="beatDialogueCard" class="dialogue-card sandbox-dialogue-card" tabindex="0">
               <img id="beatSpeakerPortrait" class="beat-speaker-portrait" hidden alt="" draggable="false">
               <div class="speaker-plate"><strong id="beatSpeaker">旁白</strong></div>
@@ -547,12 +606,14 @@
             <div id="sandboxRetryBar" class="sandbox-retry-bar" role="alert" hidden><span data-retry-text></span><button type="button" data-retry-run>重新生成</button><button type="button" data-retry-fallback hidden>用简短版继续</button></div>
           </div>
           <div id="chatLog" hidden></div>
-          <div class="sandbox-player-toolbar" aria-label="播放控制">
+          <div class="free-playback" aria-label="播放控制">
             <button id="previousBeatBtn" type="button" title="上一段">上一段</button>
             <button id="playBeatBtn" type="button" aria-pressed="false" title="播放 / 暂停">播放</button>
             <button id="nextBeatBtn" type="button" title="下一段">下一段</button>
             <button id="stopBeatBtn" type="button" title="停止">停止</button>
             <label title="自动播放"><input id="beatAutoPlay" type="checkbox" checked>自动</label>
+            <button id="freeStoryChat" type="button">交谈</button>
+            <button id="freeExploreBtn" type="button">返回探索</button>
           </div>
         </div>
       </div>
@@ -595,14 +656,36 @@
     <div id="freeQuestDialog" class="free-modal" hidden>
       <div class="free-modal-card">
         <div class="free-modal-head">
-          <h2>任务<small>支线、羁绊突破与关键道具</small></h2>
+          <h2>任务<small>主线：担当的羁绊剧情和主打歌；支线：校园里的大小事</small></h2>
           <div style="display:flex;gap:8px;align-items:center;">
             <button type="button" id="freeGenQuestBtn" class="free-top-btn is-accent">AI 构思新支线</button>
             <button type="button" class="free-top-btn" data-close-modal="freeQuestDialog">关闭</button>
           </div>
         </div>
+        <div id="freeQuestTabs" class="free-roster-tabs">
+          <button type="button" class="free-pill-btn is-active" data-quest-tab="main">主线任务</button>
+          <button type="button" class="free-pill-btn" data-quest-tab="side">支线任务</button>
+        </div>
         <div id="freeKeyItems" class="free-key-items">关键道具：暂无</div>
         <div id="freeQuestList" class="free-roster-grid"></div>
+      </div>
+    </div>
+
+    <div id="freeMemoryDialog" class="free-modal" hidden>
+      <div class="free-modal-card" style="max-width:720px;">
+        <div class="free-modal-head">
+          <h2>历史记忆<small id="freeMemoryStats">每 10 幕自动浓缩归档为前情总结，随对话注入给 AI</small></h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="freeMemorySummarizeBtn" class="free-top-btn is-accent">立即总结</button>
+            <button type="button" class="free-top-btn" data-close-modal="freeMemoryDialog">关闭</button>
+          </div>
+        </div>
+        <div id="freeMemoryTabs" class="free-roster-tabs">
+          <button type="button" class="free-pill-btn is-active" data-memory-tab="summaries">历史总结</button>
+          <button type="button" class="free-pill-btn" data-memory-tab="recent">近期实录（未总结）</button>
+        </div>
+        <div id="freeMemoryList" class="free-memory-list"></div>
+        <p id="freeMemoryStatus" class="sandbox-settings-note" role="status" style="margin-top:8px;"></p>
       </div>
     </div>
 
@@ -622,6 +705,51 @@
         </div>
         <div id="freeSaveSlotGrid" class="free-roster-grid"></div>
         <p id="freeSavesStatus" class="sandbox-settings-note" role="status" style="margin-top:8px;"></p>
+      </div>
+    </div>
+
+    <div id="freePresetDialog" class="free-modal" hidden>
+      <div class="free-modal-card" style="max-width:680px;">
+        <div class="free-modal-head">
+          <h2>琴音剧场预设<small id="freePresetSummary">模块化提示词链 · 自动按 Kotone 协议注入 context</small></h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="freePresetAddBtn" class="free-top-btn is-accent">+ 添加条目</button>
+            <button type="button" id="freePresetResetBtn" class="free-top-btn">恢复默认</button>
+            <button type="button" class="free-top-btn" data-close-modal="freePresetDialog">关闭</button>
+          </div>
+        </div>
+        <div id="freePresetNewForm" class="kotone-chain-item is-on" hidden style="margin-bottom:10px;">
+          <div style="font-weight:800;font-size:13px;color:#7a541f;">新建提示词链条目</div>
+          <div class="kotone-chain-editor" style="border-top:none;padding-top:0;">
+            <div class="kotone-chain-editor-grid">
+              <input id="freePresetNewName" type="text" maxlength="48" placeholder="条目名称（例如：轻小说氛围）" autocomplete="off">
+              <input id="freePresetNewCat" type="text" maxlength="20" value="自定义" placeholder="分类" autocomplete="off">
+            </div>
+            <input id="freePresetNewSummary" type="text" maxlength="120" placeholder="简短说明（选填）" autocomplete="off">
+            <textarea id="freePresetNewContent" rows="4" maxlength="2000" placeholder="填写实际注入给 AI 的提示词内容……"></textarea>
+            <div class="kotone-chain-editor-actions">
+              <span style="font-size:11.5px;color:#8a7763;">创建后默认启用，可随时编辑、排序或开关</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" id="freePresetNewCancelBtn" class="free-top-btn">取消</button>
+                <button type="button" id="freePresetNewSaveBtn" class="free-top-btn is-accent">添加并启用</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="freePresetChainList" class="kotone-chain-list"></div>
+        <div style="margin-top:12px;">
+          <label for="freePresetCustomPrompt" style="display:block;font-size:12.5px;font-weight:800;color:#4a3929;margin-bottom:4px;">自定义补充规则（可选，会随预设一起注入 context）</label>
+          <textarea id="freePresetCustomPrompt" rows="3" maxlength="1500" placeholder="例如：希望台词更偏轻小说质感 / 禁止出现某些口癖 / 特定演出偏好……" style="width:100%;padding:8px 11px;border-radius:10px;border:1px solid #e6d7c4;background:#fff;color:#2f2419;font:inherit;line-height:1.5;resize:vertical;"></textarea>
+        </div>
+        <details class="kotone-thought-box" open>
+          <summary>查看上一轮偶像心理描写（idol_psychology）</summary>
+          <pre id="freePresetLastPsychology">（尚未收到本轮偶像心理描写，发送一条对话后即可在这里查看在场偶像基于性格的内心活动♪）</pre>
+        </details>
+        <details class="kotone-thought-box">
+          <summary>查看上一轮琴音幕后思考（think_kotone）</summary>
+          <pre id="freePresetLastThought">（尚未收到本轮琴音幕后思考，发送一条对话后即可在这里查看 AI 的构思过程♪）</pre>
+        </details>
+        <p id="freePresetStatus" class="sandbox-settings-note" role="status" style="margin-top:8px;"></p>
       </div>
     </div>
 
@@ -678,6 +806,88 @@
             </div>
             <label for="sandboxApiModel">模型</label>
             <input id="sandboxApiModel" type="text" placeholder="模型名" autocomplete="off" spellcheck="false">
+            <div class="sandbox-settings-toggle" style="margin-top:8px;">
+              <label for="sandboxRequestProtocol">开启 Gemini 破甲</label>
+              <input id="sandboxRequestProtocol" type="checkbox">
+            </div>
+            <p class="sandbox-settings-note">默认关闭（标准对话协议，兼容所有模型）。开启后走琴音协议（kotone_reply + 零隐式思考），推荐用于 Gemini 系列模型。</p>
+            <div style="margin-top:6px;">
+              <button type="button" id="freeOpenPresetFromSettingsBtn" class="free-top-btn is-accent">配置琴音提示词链预设</button>
+            </div>
+          </section>
+          <section class="sandbox-settings-section">
+            <h3>快速 / 轻量副 API</h3>
+            <div class="sandbox-settings-toggle">
+              <label for="sandboxFastApiEnabled">启用副模型接口（分流轻任务）</label>
+              <input id="sandboxFastApiEnabled" type="checkbox">
+            </div>
+            <p class="sandbox-settings-note">开启后可将后台摘要、任务生成、手机私聊与高频短过场分流到更便宜、更快的模型；下方每一项均可单独开关，关闭后仍走主 API。</p>
+            <div id="sandboxFastApiPanel" class="sandbox-settings-group" hidden>
+              <label for="sandboxFastApiTransport">副接口连接方式</label>
+              <select id="sandboxFastApiTransport">
+                <option value="direct">直连（OpenAI 兼容）</option>
+                <option value="tavern">经由 SillyTavern 转发</option>
+              </select>
+              <div id="sandboxFastApiDirect" class="sandbox-settings-group">
+                <label for="sandboxFastApiBase">副 API 地址</label>
+                <input id="sandboxFastApiBase" type="url" placeholder="留空则沿用主 API 地址" autocomplete="off" spellcheck="false">
+                <label for="sandboxFastApiKey">副 API 密钥</label>
+                <input id="sandboxFastApiKey" type="password" placeholder="留空则沿用主 API 密钥（只保存在本机）" autocomplete="off">
+              </div>
+              <div id="sandboxFastApiTavern" class="sandbox-settings-group" hidden>
+                <label for="sandboxFastTavernSource">副接口来源</label>
+                <select id="sandboxFastTavernSource"></select>
+                <label for="sandboxFastTavernProxy">副反向代理地址</label>
+                <input id="sandboxFastTavernProxy" type="url" placeholder="留空则沿用主反向代理地址" autocomplete="off" spellcheck="false">
+                <label for="sandboxFastTavernPassword">副代理密码</label>
+                <input id="sandboxFastTavernPassword" type="password" placeholder="留空则沿用主代理密码" autocomplete="off">
+              </div>
+              <label for="sandboxFastApiModel">副模型名</label>
+              <input id="sandboxFastApiModel" type="text" placeholder="例如：gemini-2.5-flash / gpt-4o-mini（留空则走主 API）" autocomplete="off" spellcheck="false">
+              <label for="sandboxFastRequestProtocol">副接口请求协议</label>
+              <select id="sandboxFastRequestProtocol">
+                <option value="standard">标准对话协议（推荐，快且省）</option>
+                <option value="inherit">跟随主 API 协议</option>
+              </select>
+              <p class="sandbox-settings-note" style="margin-top:8px;font-weight:700;color:#2f2419;">第一档 · 后台摘要 / 结构化 / 短聊天</p>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_storySummary">剧情记忆总结</label>
+                <input id="sandboxFastTask_storySummary" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_dailyQuests">每日 5 条支线批量生成</label>
+                <input id="sandboxFastTask_dailyQuests" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_questBlueprint">手动构思任务蓝图</label>
+                <input id="sandboxFastTask_questBlueprint" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_phoneChat">手机 LINE 私聊回复</label>
+                <input id="sandboxFastTask_phoneChat" type="checkbox" checked>
+              </div>
+              <p class="sandbox-settings-note" style="margin-top:8px;font-weight:700;color:#2f2419;">第二档 · 高频短过场 / 小游戏</p>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_arrival">切场景到场过场</label>
+                <input id="sandboxFastTask_arrival" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_outfitReaction">服装店买衣服 / 试穿回应</label>
+                <input id="sandboxFastTask_outfitReaction" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_training">日常训练短反馈</label>
+                <input id="sandboxFastTask_training" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_cohabMorning">同居清晨起床过场</label>
+                <input id="sandboxFastTask_cohabMorning" type="checkbox" checked>
+              </div>
+              <div class="sandbox-settings-toggle">
+                <label for="sandboxFastTask_va11">VA-11 HALL-A 调酒打工对话</label>
+                <input id="sandboxFastTask_va11" type="checkbox" checked>
+              </div>
+            </div>
           </section>
           <section class="sandbox-settings-section">
             <h3>语音</h3>
@@ -688,7 +898,7 @@
             <label for="sandboxTtsProxy">语音代理 URL</label>
             <input id="sandboxTtsProxy" type="url" placeholder="https://example.com/api/fish-tts" autocomplete="off" spellcheck="false">
             <label for="sandboxTtsModel">语音模型</label>
-            <input id="sandboxTtsModel" type="text" placeholder="s2.1-pro-free" autocomplete="off" spellcheck="false">
+            <input id="sandboxTtsModel" type="text" placeholder="s3-pro-free" autocomplete="off" spellcheck="false">
             <label for="sandboxTtsKey">Fish API Key</label>
             <input id="sandboxTtsKey" type="password" placeholder="只保存在本机" autocomplete="off">
           </section>
@@ -706,9 +916,9 @@
             <p class="sandbox-settings-note">2D 背景时让角色边缘更利。关掉后更接近三维舞台的观感。</p>
             <div class="sandbox-settings-range-row">
               <label for="sandboxDialogueFontSize">横屏对话框字体</label>
-              <output id="sandboxDialogueFontSizeValue" for="sandboxDialogueFontSize">23px</output>
+              <output id="sandboxDialogueFontSizeValue" for="sandboxDialogueFontSize">30px</output>
             </div>
-            <input id="sandboxDialogueFontSize" type="range" min="14" max="30" step="1" value="23">
+            <input id="sandboxDialogueFontSize" type="range" min="23" max="45" step="1" value="30">
             <p class="sandbox-settings-note">只影响电脑横屏布局，手机竖屏仍使用原来的字号。</p>
           </section>
           <div class="sandbox-plan-actions" style="margin-top:10px;">
@@ -731,18 +941,42 @@
       </div>
     </div>
 
-    <div id="freeLiveDialog" class="free-modal" hidden>
-      <div class="free-modal-card">
-        <div class="free-modal-head">
-          <h2 id="freeLiveTitle">初次公演 · 3D Live</h2>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <button type="button" id="freeLiveFinishBtn" class="free-top-btn is-accent">完成初 Live 庆功结算</button>
-            <button type="button" id="freeLiveCloseBtn" class="free-top-btn">关闭</button>
-          </div>
+    <div id="freeLiveDialog" class="sandbox-live-modal" role="dialog" aria-modal="true" aria-label="初次公演 3D Live" hidden>
+      <iframe id="freeLiveFrame" class="sandbox-live-frame" allow="autoplay; fullscreen" title="初次公演 3D Live"></iframe>
+      <div class="free-live-tools">
+        <button type="button" id="freeLiveSkipBtn">跳过，直接结算</button>
+        <button type="button" id="freeLiveFullscreenBtn">全屏</button>
+        <button type="button" id="freeLiveCloseBtn">关闭</button>
+      </div>
+      <div id="freeLiveFallback" class="sandbox-live-fallback" hidden>
+        <p id="freeLiveFallbackMsg">3D Live 加载失败。</p>
+        <div class="sandbox-live-fallback-actions">
+          <button type="button" id="freeLiveRetryBtn" class="is-primary">重试</button>
+          <button type="button" id="freeLiveFallbackSkipBtn">跳过，直接结算</button>
         </div>
-        <iframe id="freeLiveFrame" class="free-live-frame" allow="autoplay; fullscreen"></iframe>
       </div>
     </div>
+
+    <div id="freeLiveResult" class="sandbox-debut-result-modal" role="dialog" aria-modal="true" aria-label="初次公演结算" hidden>
+      <div id="freeLiveResultCard" class="sandbox-debut-result-card"></div>
+    </div>
+
+    <aside id="freeBondDialog" class="free-bond-rankup" hidden aria-live="polite">
+      <small>BOND · RANK UP</small>
+      <h2 id="freeBondTitle">羁绊升级</h2>
+      <p id="freeBondStage" class="free-bond-stage"></p>
+      <div class="free-bond-row"><b>她现在</b><span id="freeBondRelation"></span></div>
+      <div class="free-bond-row is-perk"><b>解锁</b><span id="freeBondPerk"></span></div>
+      <button type="button" class="free-top-btn is-accent" id="freeBondCloseBtn">好</button>
+    </aside>
+
+    <div id="freeGiftModal" class="free-gift-modal" hidden role="dialog" aria-modal="true" aria-label="赠送礼物"></div>
+    <div id="freeCardShopModal" class="tcgs-modal" hidden role="dialog" aria-modal="true" aria-label="初星牌店"></div>
+    <div id="freeTcgDuelModal" class="tcgd-modal" hidden role="dialog" aria-modal="true" aria-label="初星牌对决"></div>
+    <div id="freeCheatModal" class="fcheat-modal" hidden role="dialog" aria-modal="true" aria-label="状态修改器"></div>
+    <div id="freePhotoStudio" class="fphoto-studio" hidden></div>
+    <div id="freePhotoEditorModal" class="fphoto-editor-modal" hidden role="dialog" aria-modal="true" aria-label="拍立得修图编辑器"></div>
+    <div id="freePhotoFlash" class="fphoto-flash" aria-hidden="true"></div>
 
     <section id="sandboxPhone" class="sandbox-phone" hidden aria-label="小手机">
       <div class="sandbox-phone-bezel" role="dialog" aria-modal="true" aria-labelledby="sandboxPhoneGreeting">
@@ -820,6 +1054,6 @@
     </div>
   </main>
   <script src="./fish-tts.js?v=20261106-tts-host-v1"></script>
-  <script type="module" src="./sandbox/sandbox-free.js?v=20261209-l2-schedules-v1"></script>
+  <script type="module" src="./sandbox/sandbox-free.js?v=20261216-gemini-toggle-v1"></script>
 </body>
 </html>

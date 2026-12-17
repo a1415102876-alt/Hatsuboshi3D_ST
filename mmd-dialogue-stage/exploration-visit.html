@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>放学后的教室 · 初星日常</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./exploration-visit.css">
+<script type="importmap">
+{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
+</script>
+<body>
+<canvas id="view" aria-label="制作人科教室。拖动环视，WASD 移动，滚轮前后走。"></canvas>
+<header>
+    <div class="stamp"><b id="clock">16:00</b><div><span id="place">制作人科教室</span><small id="company">担当 · 秦谷美铃</small></div></div>
+    <nav>
+        <a class="sceneList" href="./exploration-scenes.html" target="_blank" rel="noopener">场景清单 ↗</a>
+        <button id="focus" hidden title="重新对准人物 (F)">对准人物</button>
+        <button id="history" hidden>记录</button>
+        <button id="reset" hidden>重新开始</button>
+        <button id="settings">AI 对话设置</button>
+    </nav>
+</header>
+<section id="start" class="paper">
+    <div class="kicker">初星日常　/　自由探索</div>
+    <h1 id="title">放学后的教室</h1>
+    <p id="intro">和美铃分开时，你说只回教室一小会儿。<br>已经过去二十分钟了。</p>
+    <fieldset>
+        <legend>藤田琴音对你的好感</legend>
+        <label><input type="radio" name="affection" value="25">初识</label>
+        <label><input type="radio" name="affection" value="65">熟悉</label>
+        <label><input type="radio" name="affection" value="100" checked>满好感</label>
+    </fieldset>
+    <button class="primary" id="enter" disabled>正在准备教室…</button>
+    <button id="connection" aria-haspopup="dialog"></button>
+    <a id="switchScene" href="./exploration-visit.html?scene=courtyard" target="_blank" rel="noopener">去学园中庭看看 ↗</a>
+</section>
+<div id="hud" hidden>
+    <div id="notice" role="status"></div>
+    <footer id="panel" hidden>
+        <div id="speech" class="paper">
+            <div class="by">
+                <b id="speaker"></b><small id="hint"></small>
+                <button id="leave" title="结束对话，留在教室 (Esc)" aria-keyshortcuts="Escape">结束对话 <kbd>Esc</kbd></button>
+            </div>
+            <p id="text" aria-live="polite"></p>
+            <button id="next" class="primary" title="下一句 (Space)">继续 ▸</button>
+        </div>
+        <div id="actions" hidden>
+            <div id="choices"></div>
+            <form id="reply" hidden>
+                <input id="message" autocomplete="off" maxlength="500" aria-label="制作人的回应" placeholder="输入你想说的话…">
+                <button class="primary">发送</button>
+            </form>
+        </div>
+        <div id="pending" hidden>
+            <button id="retry" hidden>重试</button><button id="fallback">改用本地剧本</button>
+        </div>
+    </footer>
+    <div id="aside" hidden></div>
+    <div id="guide" hidden>
+        <button id="fktn" title="转向琴音"><i aria-hidden="true"></i>琴音 <span></span></button>
+        <button id="hmsz" title="转向美铃"><i aria-hidden="true"></i>美铃 <span></span></button>
+    </div>
+    <button id="interact" class="primary" hidden aria-keyshortcuts="E"><kbd>E</kbd> <span id="talkLabel">继续交谈</span></button>
+    <div id="controls">WASD 移动　·　拖动环视　·　F 对准人物</div>
+</div>
+<dialog id="log" class="paper"><form method="dialog"><button>关闭</button></form><h2>本次对话</h2><small id="timings"></small><div id="lines"></div></dialog>
+<dialog id="prefs" class="paper" aria-labelledby="prefsTitle">
+    <div class="prefs-bar">
+        <h2 id="prefsTitle">AI 对话设置</h2>
+        <form method="dialog"><button>关闭</button></form>
+    </div>
+    <form id="config" autocomplete="off">
+        <div class="prefs-scroll">
+        <label>生成方式
+            <select id="source">
+                <option value="saved">沿用播放器 AI 设置</option>
+                <option value="fast">使用沙盒的快速 API</option>
+                <option value="override">自定义 OpenAI 兼容接口</option>
+                <option value="local">本地剧本 · 不调用 AI</option>
+            </select>
+        </label>
+        <div id="custom" hidden>
+            <label>接口地址<input type="url" id="endpoint" spellcheck="false" placeholder="https://example.com/v1"></label>
+            <label>API Key（可选）<input id="secret" type="password" autocomplete="new-password" placeholder="只在本页使用，刷新后清除"></label>
+            <div class="model-row">
+                <label for="model" id="modelLabel">模型名</label>
+                <button type="button" id="getModels">获取模型</button>
+            </div>
+            <input id="model" spellcheck="false" placeholder="手动填写，或从列表选择">
+            <select id="models" aria-label="可用模型" hidden></select>
+            <small>接口会收到角色设定、相关世界书和本次对话。配置仅本页有效。</small>
+        </div>
+        <p id="savedInfo"></p>
+        <div id="connectionTest">
+            <button type="button" id="testConnection">测试连接</button>
+            <small id="testResult" role="status" aria-live="polite"></small>
+        </div>
+        <div class="prefs-audio">
+            <label class="check"><input type="checkbox" id="voice">沿用播放器语音</label>
+            <label class="check"><input type="checkbox" id="effects">教室门音效</label>
+        </div>
+        <small id="applyInfo"></small>
+        </div>
+        <button class="primary" id="apply">应用设置</button>
+    </form>
+</dialog>
+<script src="./fish-tts.js"></script>
+<script type="module" src="./exploration-visit-main.js"></script>
+</body>
+</html>

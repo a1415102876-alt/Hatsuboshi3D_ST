@@ -1988,3 +1988,24 @@ body.sandbox-home-page {
 @media (prefers-reduced-motion: reduce) {
   .sandbox-phone-notify.is-entering, .sandbox-phone-notify.is-leaving, .sandbox-phone-notify.is-bump .sandbox-phone-notify-card { animation-duration: 1ms; }
 }
+
+/* LINE 表情包：聊天里的图、输入栏左边的按钮和上方的面板。 */
+.sp-line-msg-col { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sp-line-msg-col.is-user { align-items: flex-end; max-width: 72%; }
+.sp-line-msg.is-user .sp-line-msg-col.is-user .sandbox-phone-bubble { max-width: 100%; }
+.sp-line-sticker { display: block; width: 112px; height: 112px; object-fit: contain; image-rendering: auto; }
+.sandbox-phone-composer .sp-sticker-toggle { flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: transparent; color: #6b7480; }
+.sandbox-phone-composer .sp-sticker-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.sandbox-phone-composer .sp-sticker-toggle:hover, .sandbox-phone-composer .sp-sticker-toggle.is-active { background: #e8f8ee; color: #06a648; }
+.sp-sticker-panel { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 46%; border-top: 1px solid #e6e9ee; background: #f7f8fa; }
+.sp-sticker-panel[hidden] { display: none; }
+.sp-sticker-tabs { flex: 0 0 auto; display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid #e6e9ee; background: #fff; scrollbar-width: thin; }
+.sp-sticker-tab { flex: 0 0 auto; padding: 2px; border: 2px solid transparent; border-radius: 50%; background: transparent; cursor: pointer; opacity: .62; }
+.sp-sticker-tab .sp-avatar.is-sm { width: 28px; height: 28px; }
+.sp-sticker-tab:hover { opacity: .9; }
+.sp-sticker-tab.is-active { border-color: #06c755; opacity: 1; }
+.sp-sticker-grid { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px; overflow-y: auto; }
+.sp-sticker-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 4px; border: 0; border-radius: 10px; background: transparent; color: #5b6470; font: inherit; font-size: 11px; cursor: pointer; }
+.sp-sticker-cell:hover:not(:disabled) { background: #e9edf2; }
+.sp-sticker-cell:disabled { cursor: wait; opacity: .5; }
+.sp-sticker-cell img { width: 72px; height: 72px; object-fit: contain; }

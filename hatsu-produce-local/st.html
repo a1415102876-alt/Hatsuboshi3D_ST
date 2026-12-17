@@ -1196,6 +1196,7 @@
           const reqId = String(data.requestId || '').trim();
           const promptText = String(data.prompt || '').trim();
           const systemText = String(data.system || '').trim();
+          const quietTimeoutMs = Math.min(360000, Math.max(90000, Number(data.timeoutMs) || 90000));
           if (!reqId || !promptText) return;
           queuePromptTask(async () => {
             try {
@@ -1210,7 +1211,7 @@
                     ordered_prompts: ordered,
                     should_stream: false,
                     generation_id: reqId,
-                  }, reqId, 90000);
+                  }, reqId, quietTimeoutMs);
                 } catch (rawErr) {
                   console.warn('[st.html] sandboxQuietPrompt generateRaw fallback:', rawErr);
                 }
@@ -1222,7 +1223,7 @@
                   text = await Promise.race([
                     Promise.resolve(generateTextOnly(combined, reqId, {})),
                     new Promise((_, reject) => {
-                      fallbackTimer = setTimeout(() => reject(new Error('sandbox_quiet_timeout')), 90000);
+                      fallbackTimer = setTimeout(() => reject(new Error('sandbox_quiet_timeout')), quietTimeoutMs);
                     }),
                   ]);
                 } finally {
@@ -2455,7 +2456,7 @@
           docs.push(window.parent.document);
         }
       } catch (e) {}
-      const frameIds = ['hatsu-st-page', 'hatsu-nia-prototype-frame', 'hatsu-sandbox-produce-frame', 'hatsu-sandbox-free-frame'];
+      const frameIds = ['hatsu-st-page', 'hatsu-nia-prototype-frame', 'hatsu-sandbox-produce-frame', 'hatsu-sandbox-free-frame', 'hatsu-weird-player-frame'];
       for (const doc of docs) {
         let hostPage = null;
         try { hostPage = doc.getElementById('hatsu-st-page'); } catch (e) {}

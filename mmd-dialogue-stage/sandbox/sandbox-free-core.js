@@ -15,7 +15,7 @@ import {
   locationAreaFor,
   locationAreaPlaces,
   sandboxLocationBackground,
-} from './sandbox-world.js?v=20261125-scenes-v2';
+} from './sandbox-world.js?v=20261213-debut-v2';
 import {
   applyRelationDeltas,
   buildPresentRelationsContext,
@@ -23,6 +23,30 @@ import {
   normalizeRelations,
   rollDailyRelationMicroEvents,
 } from './sandbox-free-relations.js?v=20261208-free-relations-v2';
+import { freeBondContextLine, freeBondPerkValue, freeBondStatus, normalizeFreeBond } from './sandbox-free-bond.js?v=20261210-free-bond-v1';
+import {
+  SONG_DEMO_COST, SONG_PRACTICE_COST, SONG_PRACTICE_LOCATIONS,
+  applySongPractice, freeSongContextLine, makeSongDemo, normalizeFreeSong, recordSongScene, signatureSongTitle, songReady,
+} from './sandbox-free-song.js?v=20261213-debut-v2';
+import {
+  DEBUT_APPLY_LOCATION, DEBUT_HALL_LOCATIONS, DEBUT_LATE_MINUTES, DEBUT_REBOOK_FEE, DEBUT_REHEARSAL_COST, DEBUT_REHEARSAL_LOCATIONS, DEBUT_VENUE_FEE,
+  debutBookingDays, debutContextLine, debutDateLabel, debutSlot, debutStatus, debutTheme, debutWaitingStay, evaluateFirstLiveResult, normalizeDebutPlan,
+} from './sandbox-free-debut.js?v=20261213-debut-v2';
+import {
+  DAILY_GIFT_LIMIT_PER_IDOL, GIFT_TIER_META,
+  activePerfumeBuff, giftPreferenceTier, normalizeShopState, shopItemById, trainingBonusFromShop,
+} from './sandbox-shop-items.js?v=20261212-shop-items-v1';
+import {
+  TCG_COMMANDERS, TCG_DECK_SIZE, TCG_DUEL_REWARDS, TCG_GWENT_OPENERS, TCG_PACK_PRICE,
+  normalizeTcgState, rollTcgPack, tcgCardById, tcgCardsForCommander, tcgCopyLimit,
+  tcgOpponentProfile, tcgReadyCommander,
+} from './sandbox-tcg-shop.js?v=20261213-cardduel-v1';
+import { MAX_PHOTO_POSTS, normalizePhotoPosts } from './sandbox-photo-core.js?v=20261213-photo-layers-v5';
+
+export {
+  DAILY_GIFT_LIMIT_PER_IDOL, GIFT_TIER_META, activePerfumeBuff, shopItemById, trainingBonusFromShop,
+  TCG_DECK_SIZE, TCG_GWENT_OPENERS, tcgOpponentProfile, tcgReadyCommander,
+};
 
 export const FREE_SANDBOX_STORAGE_KEY = 'hatsuTrueFreeSandboxStateV1';
 export const FREE_SANDBOX_VERSION = 1;
@@ -131,6 +155,7 @@ const NATURAL_LOCATION_ALIASES = Object.freeze([
   ['outing_flagship', ['服饰店', '服装店', '买衣服']],
   ['outing_convenience', ['便利店']],
   ['outing_anime', ['动漫店', '周边店', '手办店']],
+  ['outing_cardshop', ['初星牌店', '牌店', '卡牌店']],
   ['outing_arcade', ['电玩城', '游戏厅', '街机厅']],
   ['outing_sweets', ['甜品店', '蛋糕店', '吃甜品']],
   ['outing_burger', ['汉堡店', '快餐店']],
@@ -305,7 +330,7 @@ export function canStartCohabitation(entry = {}) {
 
 export const FIRST_LIVE_THRESHOLDS = Object.freeze({
   totalStats: 240,
-  minUnlockedCap: 45,
+  minBondEpisodes: 1,
 });
 
 export function evaluateFirstLiveReadiness(entry = {}) {
@@ -314,11 +339,14 @@ export function evaluateFirstLiveReadiness(entry = {}) {
   }
   const totalStats = (Number(entry.stats?.Vo) || 0) + (Number(entry.stats?.Da) || 0) + (Number(entry.stats?.Vi) || 0);
   const statOk = totalStats >= FIRST_LIVE_THRESHOLDS.totalStats;
-  const bondOk = Math.max(Number(entry.bondCap) || 20, Number(entry.unlockedCap) || 20) >= FIRST_LIVE_THRESHOLDS.minUnlockedCap;
-  const ready = statOk && bondOk;
+  const bondOk = (entry.bondSeen?.length || 0) >= FIRST_LIVE_THRESHOLDS.minBondEpisodes;
+  const song = normalizeFreeSong(entry.song);
+  const songOk = songReady(song);
+  const ready = statOk && bondOk && songOk;
   const missing = [];
   if (!statOk) missing.push(`三维总计需达 ${FIRST_LIVE_THRESHOLDS.totalStats}（当前 ${totalStats}）`);
-  if (!bondOk) missing.push('需先完成至少 1 次羁绊/课题突破');
+  if (!bondOk) missing.push('需先看完第一话羁绊剧情');
+  if (!songOk) missing.push(song.stage === 'practice' ? `主打歌还没练到完美（${song.mastery}%）` : '主打歌还没做好（写歌 → Demo → 练习）');
   return {
     ready,
     cleared: Boolean(entry.firstLiveCleared),
@@ -326,31 +354,200 @@ export function evaluateFirstLiveReadiness(entry = {}) {
     targetStats: FIRST_LIVE_THRESHOLDS.totalStats,
     statOk,
     bondOk,
+    songOk,
+    songMastery: song.mastery,
     reason: ready ? '已达到初 Live 登台门槛！' : missing.join('；'),
   };
 }
 
-export function markFirstLiveCleared(state, idolId) {
+export function markFirstLiveCleared(state, idolId, { costumeItem = null, result = null } = {}) {
   const id = canonicalFreeIdolId(idolId);
   const entry = state.roster?.[id];
   if (!id || !entry || !entry.isProduced) return state;
+  const evalResult = result || evaluateFirstLiveResult(entry, {
+    costumeItem,
+    bondBonus: freeBondPerkValue(entry, 'debut'),
+  });
+  const rewards = evalResult?.rewards || { coins: 800, affection: 15, bond: 15 };
   const hooks = entry.memoryHooks || [];
-  const hook = '携手圆满完成了初次公演 3D Live！';
+  const hook = `携手完成了初次公演《${signatureSongTitle(id)}》（评价：${evalResult.rankLabel}），穿着${evalResult.costumeName}第一次站上正式舞台！`;
+  const debutResult = {
+    rank: evalResult.rank,
+    rankLabel: evalResult.rankLabel,
+    summary: evalResult.summary,
+    score: evalResult.score,
+    statTotal: evalResult.statTotal,
+    best: evalResult.best,
+    bestLabel: evalResult.bestLabel,
+    weak: evalResult.weak,
+    weakLabel: evalResult.weakLabel,
+    rehearsed: evalResult.rehearsed,
+    costumeId: evalResult.costumeId,
+    costumeName: evalResult.costumeName,
+    isStageCostume: evalResult.isStageCostume,
+    day: Math.max(1, Number(state.day) || 1),
+  };
   let next = {
     ...state,
-    coins: (Number(state.coins) || 0) + 800,
+    coins: (Number(state.coins) || 0) + (Number(rewards.coins) || 800),
     roster: {
       ...state.roster,
       [id]: {
         ...entry,
         firstLiveCleared: true,
+        debutResult,
+        song: recordSongScene(entry.song, 'debut', { day: state.day }),
         memoryHooks: hooks.includes(hook) ? hooks : [...hooks, hook].slice(-12),
       },
     },
   };
-  next = applyAffectionChange(next, id, 15);
-  next = applyBondChange(next, id, 15, { bypassCap: true });
+  next = applyAffectionChange(next, id, Number(rewards.affection) || 15);
+  next = applyBondChange(next, id, Number(rewards.bond) || 15, { bypassCap: true });
   return next;
+}
+
+/** 主打歌：做 Demo（制作人自己做，不用她在场）。 */
+export function produceSongDemo(state, idolId, choice = {}) {
+  const id = canonicalFreeIdolId(idolId);
+  const entry = state.roster?.[id];
+  if (!entry?.isProduced) return { ok: false, reason: '只能给担当做主打歌', state };
+  const coins = Number(state.coins) || 0;
+  if (coins < SONG_DEMO_COST.coins) return { ok: false, reason: `初星币不足（Demo 需要 ${SONG_DEMO_COST.coins}）`, state };
+  const made = makeSongDemo(entry.song, { ...choice, day: state.day });
+  if (!made.ok) return { ok: false, reason: made.reason, state };
+  const next = advanceFreeMinutes({
+    ...state,
+    coins: coins - SONG_DEMO_COST.coins,
+    roster: { ...state.roster, [id]: { ...entry, song: made.song } },
+  }, SONG_DEMO_COST.minutes);
+  return { ok: true, state: next, summary: `《${signatureSongTitle(id)}》的 Demo 做好了（耗时 ${SONG_DEMO_COST.minutes} 分钟，初星币 -${SONG_DEMO_COST.coins}）。` };
+}
+
+/** 初次公演筹备到哪一步了。presentIdolIds 是现在和制作人在一起的人。 */
+export function firstLivePlanStatus(state, idolId, { presentIdolIds = [] } = {}) {
+  const entry = state.roster?.[canonicalFreeIdolId(idolId)];
+  return debutStatus(entry, {
+    day: Math.max(1, Number(state.day) || 1),
+    clockMinutes: clampMinutes(state.clockMinutes),
+    locationId: state.currentLocationId,
+    present: presentIdolIds.includes(entry?.idolId),
+    eligible: evaluateFirstLiveReadiness(entry).ready,
+  });
+}
+
+function withDebutPlan(state, entry, plan) {
+  return { ...state, roster: { ...state.roster, [entry.idolId]: { ...entry, debutPlan: normalizeDebutPlan(plan) } } };
+}
+
+/** 递交公演申请：在制作人科教室，选一个公演主题。 */
+export function applyForFirstLive(state, idolId, themeId) {
+  const entry = state.roster?.[canonicalFreeIdolId(idolId)];
+  if (firstLivePlanStatus(state, idolId).step !== 'apply') return { ok: false, reason: '现在还不能递交公演申请', state };
+  if (state.currentLocationId !== DEBUT_APPLY_LOCATION) return { ok: false, reason: '公演申请要在制作人科教室交给亚纱里老师', state };
+  if (!debutTheme(themeId)) return { ok: false, reason: '先选一个公演主题', state };
+  return { ok: true, state: advanceFreeMinutes(withDebutPlan(state, entry, { stage: 'applied', theme: themeId }), 20) };
+}
+
+/** 别的担当已经订走的「日:场次」。 */
+export function takenFirstLiveSlots(state, exceptIdolId = '') {
+  return new Set(Object.values(state.roster || {})
+    .filter((entry) => entry.isProduced && !entry.firstLiveCleared && entry.idolId !== exceptIdolId)
+    .map((entry) => normalizeDebutPlan(entry.debutPlan))
+    .filter((plan) => plan.stage === 'booked')
+    .map((plan) => `${plan.day}:${plan.slot}`));
+}
+
+/** 订档期（在大堂，付场地费），或者改期（哪里都行，付改期费；彩排过的不用重来）。 */
+export function bookFirstLive(state, idolId, { day, slot } = {}) {
+  const entry = state.roster?.[canonicalFreeIdolId(idolId)];
+  const status = firstLivePlanStatus(state, idolId);
+  const first = status.step === 'book';
+  if (!first && !['missed', 'rehearse', 'wait'].includes(status.step)) return { ok: false, reason: '现在不能订公演档期', state };
+  if (first && !DEBUT_HALL_LOCATIONS.includes(state.currentLocationId)) return { ok: false, reason: '第一次订档期要去大堂办', state };
+  const wanted = Math.round(Number(day));
+  if (!debutBookingDays(state.day).includes(wanted) || !debutSlot(slot)) return { ok: false, reason: '只能订 2～5 天后的场次', state };
+  if (takenFirstLiveSlots(state, entry.idolId).has(`${wanted}:${slot}`)) return { ok: false, reason: '这一场已经被你的另一位担当订走了', state };
+  if (!first && status.plan.day === wanted && status.plan.slot === slot) return { ok: false, reason: '这就是现在订的那一场', state };
+  const fee = first ? DEBUT_VENUE_FEE : DEBUT_REBOOK_FEE;
+  const coins = Number(state.coins) || 0;
+  if (coins < fee) return { ok: false, reason: `初星币不足（需要 ${fee}，现在有 ${coins}）。可以用手机里的「初星兼职」赚一些`, state };
+  const plan = { ...status.plan, stage: 'booked', day: wanted, slot };
+  const next = withDebutPlan({ ...state, coins: coins - fee }, entry, plan);
+  return { ok: true, fee, rebooked: !first, state: first ? advanceFreeMinutes(next, 30) : next, summary: `${entry.short || entry.name}的初次公演定在${debutDateLabel(plan)}（${first ? '场地费' : '改期费'} -${fee} 币）。` };
+}
+
+/** 选定初次公演的演出服（可在订档期后随时定下，也可在后台登台前更换）。 */
+export function setFirstLiveCostume(state, idolId, item) {
+  const id = canonicalFreeIdolId(idolId);
+  const entry = state.roster?.[id];
+  if (!entry?.isProduced || entry.firstLiveCleared) return { ok: false, reason: '当前无法设置演出服', state };
+  const plan = normalizeDebutPlan(entry.debutPlan);
+  if (plan.stage !== 'booked') return { ok: false, reason: '请先订好公演档期再选定演出服', state };
+  if (!item || item.category !== 'outfit') return { ok: false, reason: '无效的服装', state };
+  const wardrobe = normalizeWardrobe(state?.wardrobe);
+  if (!item.owned && !wardrobe.owned[item.id]) return { ok: false, reason: '还没有购买这件演出服，请先去商店购买', state };
+  let next = withDebutPlan(state, entry, { ...plan, costumeId: item.id, costumeName: item.name || item.id });
+  const equipped = equipFreeOutfit(next, id, item);
+  if (equipped.ok) next = equipped.state;
+  return {
+    ok: true,
+    state: next,
+    summary: `已将${entry.short || entry.name}的初公演演出服定为「${item.name}」并换上。`,
+  };
+}
+
+/** 现在能不能彩排。剧情写成之后再用 finishFirstLiveRehearsal 记账。 */
+export function canRehearseFirstLive(state, idolId, { presentIdolIds = [] } = {}) {
+  const entry = state.roster?.[canonicalFreeIdolId(idolId)];
+  const status = firstLivePlanStatus(state, idolId, { presentIdolIds });
+  if (status.step !== 'rehearse') return { ok: false, reason: '现在不用彩排' };
+  if (!DEBUT_REHEARSAL_LOCATIONS.includes(state.currentLocationId)) return { ok: false, reason: '彩排要在大堂里面（后台或候场室）' };
+  if (!presentIdolIds.includes(entry.idolId)) return { ok: false, reason: `${entry.short || entry.name}不在这里` };
+  if ((Number(state.energy) || 0) < DEBUT_REHEARSAL_COST.energy) return { ok: false, reason: `体力不足（彩排需要 ${DEBUT_REHEARSAL_COST.energy} 点）` };
+  return { ok: true, reason: '' };
+}
+
+export function finishFirstLiveRehearsal(state, idolId) {
+  const entry = state.roster?.[canonicalFreeIdolId(idolId)];
+  const plan = normalizeDebutPlan(entry?.debutPlan);
+  if (plan.stage !== 'booked' || plan.rehearsed) return state;
+  const next = withDebutPlan({ ...state, energy: Math.max(0, (Number(state.energy) || 0) - DEBUT_REHEARSAL_COST.energy) }, entry, { ...plan, rehearsed: true });
+  return advanceFreeMinutes(applyAffectionChange(next, entry.idolId, 3), DEBUT_REHEARSAL_COST.minutes);
+}
+
+/** 演完之后的时刻：开场一小时后（已经更晚就不变）。 */
+export function clockAfterFirstLive(state, idolId) {
+  const plan = normalizeDebutPlan(state.roster?.[canonicalFreeIdolId(idolId)]?.debutPlan);
+  const slot = debutSlot(plan.slot);
+  const now = clampMinutes(state.clockMinutes);
+  return slot && plan.day === state.day ? Math.max(now, slot.start + DEBUT_LATE_MINUTES) : now;
+}
+
+/** 主打歌：在课程教室和她一起练一次。 */
+export function practiceSignatureSong(state, idolId, { presentIdolIds = [] } = {}) {
+  const id = canonicalFreeIdolId(idolId);
+  const entry = state.roster?.[id];
+  if (!entry?.isProduced) return { ok: false, reason: '只能和担当练主打歌', state };
+  if (!SONG_PRACTICE_LOCATIONS.includes(state.currentLocationId)) return { ok: false, reason: '主打歌要在声乐、舞蹈、表现力或综合训练教室练', state };
+  if (!presentIdolIds.includes(id)) return { ok: false, reason: `${entry.short || entry.name}不在这里`, state };
+  const energy = Number(state.energy) || 0;
+  if (energy < SONG_PRACTICE_COST.energy) return { ok: false, reason: `体力不足（需要至少 ${SONG_PRACTICE_COST.energy} 点体力）`, state };
+  const res = applySongPractice(entry, freeBondPerkValue(entry, 'debut'));
+  if (!res.ok) return { ok: false, reason: res.reason, state, milestone: res.milestone };
+  let next = advanceFreeMinutes({
+    ...state,
+    energy: Math.max(0, energy - SONG_PRACTICE_COST.energy),
+    roster: { ...state.roster, [id]: { ...entry, song: res.song } },
+  }, SONG_PRACTICE_COST.minutes);
+  next = applyBondChange(next, id, 2);
+  const title = signatureSongTitle(id);
+  const tail = res.milestone ? `，到了 ${res.milestone}% 的节点：先看完这段练习剧情再继续` : '';
+  return {
+    ok: true,
+    state: next,
+    milestone: res.milestone,
+    summary: `和${entry.short || entry.name}练了《${title}》（进度 +${res.gain}% → ${res.song.mastery}%，耗时 ${SONG_PRACTICE_COST.minutes} 分钟，体力 -${SONG_PRACTICE_COST.energy}${tail}）。`,
+  };
 }
 
 /**
@@ -430,12 +627,15 @@ export function performLocationActivity(state, kind, { presentIdolIds = [] } = {
   if (kind === 'rest_meal') {
     const cost = 150;
     if (coins < cost) return { ok: false, reason: `初星币不足（需要 ${cost}）`, state };
+    // 羁绊帮助「学会休息」：任一担当解锁了，休息多回复一点。
+    const restBonus = Math.max(0, ...Object.values(state.roster || {}).map((entry) => (entry?.isProduced ? freeBondPerkValue(entry, 'rest') : 0)));
+    const gain = 35 + restBonus;
     const next = advanceFreeMinutes({
       ...state,
       coins: coins - cost,
-      energy: Math.min(state.maxEnergy || 100, energy + 35),
+      energy: Math.min(state.maxEnergy || 100, energy + gain),
     }, 30);
-    return { ok: true, summary: '吃了一顿暖乎乎的餐点并小憩片刻（耗时 30 分钟，体力 +35，初星币 -150）。', state: next };
+    return { ok: true, summary: `吃了一顿暖乎乎的餐点并小憩片刻（耗时 30 分钟，体力 +${gain}，初星币 -150）。`, state: next };
   }
   if (kind === 'part_time') {
     if (energy < 25) return { ok: false, reason: '体力不足（需要至少 25 点体力）', state };
@@ -447,8 +647,10 @@ export function performLocationActivity(state, kind, { presentIdolIds = [] } = {
     return { ok: true, summary: '完成了一小时兼职/校内协助（耗时 60 分钟，体力 -25，初星币 +400）。', state: next };
   }
   if (kind === 'train_Vo' || kind === 'train_Da' || kind === 'train_Vi') {
-    if (energy < 25) return { ok: false, reason: '体力不足（需要至少 25 点体力，可先去食堂/咖啡馆休息）', state };
     const statKey = kind.slice(6);
+    const { statBonus: manualBonus, energyDiscount } = trainingBonusFromShop(state.shop, statKey);
+    const energyCost = Math.max(10, 25 - energyDiscount);
+    if (energy < energyCost) return { ok: false, reason: `体力不足（需要至少 ${energyCost} 点体力，可喝体力药或去食堂/咖啡馆休息）`, state };
     const targets = new Set([
       ...presentIdolIds,
       ...(state.companions || []).map((c) => c.idolId),
@@ -456,14 +658,16 @@ export function performLocationActivity(state, kind, { presentIdolIds = [] } = {
     const nextRoster = { ...state.roster };
     const trainedNames = [];
     const trainedIds = [];
+    const baseGain = 18 + manualBonus;
     for (const id of targets) {
       const e = nextRoster[id];
       if (!e || !e.isProduced) continue;
+      const gain = baseGain + freeBondPerkValue(e, 'tier');
       nextRoster[id] = {
         ...e,
-        stats: { ...e.stats, [statKey]: (Number(e.stats?.[statKey]) || 0) + 18 },
+        stats: { ...e.stats, [statKey]: (Number(e.stats?.[statKey]) || 0) + gain },
       };
-      trainedNames.push(e.short);
+      trainedNames.push(gain > baseGain ? `${e.short}（+${gain}）` : e.short);
       trainedIds.push(id);
     }
     if (!trainedNames.length) {
@@ -471,16 +675,19 @@ export function performLocationActivity(state, kind, { presentIdolIds = [] } = {
     }
     let next = advanceFreeMinutes({
       ...state,
-      energy: Math.max(0, energy - 25),
+      energy: Math.max(0, energy - energyCost),
       roster: nextRoster,
     }, 45);
     for (const id of trainedIds) {
       next = applyBondChange(next, id, 4);
     }
+    const manualHint = manualBonus > 0 ? `（含秘籍 +${manualBonus}）` : '';
     return {
       ok: true,
-      summary: `与 ${trainedNames.join('、')} 完成了 45 分钟实地特训（${statKey} +18，羁绊 +4，体力 -25）。`,
+      summary: `与 ${trainedNames.join('、')} 完成了 45 分钟实地特训（${statKey} +${baseGain}${manualHint}，羁绊 +4，体力 -${energyCost}）。`,
       state: next,
+      statKey,
+      trainedIds,
     };
   }
   return { ok: false, reason: '未知行动类型', state };
@@ -495,13 +702,18 @@ export function createRosterEntry(idol, overrides = {}) {
     isProduced: false,
     affection: 0,
     bond: 0,
-    bondCap: 20, // 20 -> 45 -> 70 -> 100 via produced-only bond breakthrough quests
+    bondCap: 20, // next bond episode's threshold (sandbox-free-bond.js): 20 -> 40 -> 60 -> 80 -> 100
     unlockedCap: 20, // legacy alias kept in sync with bondCap
+    bondSeen: [], // bond episodes watched (rank ids from sandbox-bond-catalog.js)
+    bondLog: [], // { id, day, title, memory } per watched episode
+    song: normalizeFreeSong(), // signature song (sandbox-free-song.js)
+    debutPlan: normalizeDebutPlan(), // first Live preparation (sandbox-free-debut.js)
     isLover: false,
     cohabiting: false,
     relationTags: [],
     stats: { Vo: 30, Da: 30, Vi: 30 },
     firstLiveCleared: false,
+    debutResult: null,
     memoryHooks: [],
     lastMetDay: 0,
   };
@@ -578,6 +790,12 @@ export function createFreeSandboxState({
     snsSeen: [],
     // 初星圈 clue posts the producer has recorded: they stay in the feed afterwards.
     snsArchive: [],
+    // 初星兼职 shifts worked: { jobId, day, coins, note }. Also counts toward unlocking 神秘打工.
+    partTimeRecords: [],
+    // A VA-11 HALL-A shift the producer stepped out of: { day, snapshot } (see resumableVa11Shift).
+    va11Shift: null,
+    // 初星速达 rider mini-program (sandbox-rider-core.js): registration, stats, accepted orders.
+    rider: null,
     suggestedActions: [],
     producerProfile: normalizeProducerProfile(),
     storyMemory: {
@@ -592,6 +810,9 @@ export function createFreeSandboxState({
       wearing: {},
       worn: [],
     },
+    shop: normalizeShopState(null, 1),
+    tcg: normalizeTcgState(null),
+    photoPosts: [],
   };
 }
 
@@ -762,6 +983,13 @@ export function appendStoryTurn(state, { kind = 'chat', playerText = '', rawRepl
   };
 }
 
+/** The oldest full batch once the window has overflowed (every STORY_MEMORY_WINDOW turns), or null. */
+export function storySummaryBatch(state, { retryAt = 0 } = {}) {
+  const mem = normalizeStoryMemory(state?.storyMemory);
+  if (mem.recentTurns.length <= STORY_MEMORY_WINDOW || mem.totalTurns < retryAt) return null;
+  return mem.recentTurns.slice(0, STORY_MEMORY_WINDOW);
+}
+
 export function buildStorySummaryPrompt(turns = []) {
   const list = Array.isArray(turns) ? turns : [];
   if (!list.length) return '';
@@ -840,6 +1068,110 @@ export function archiveSnsPost(state, post, { time = '' } = {}) {
   return { ...state, snsArchive: normalizeSnsArchive(archive) };
 }
 
+const PART_TIME_JOB_IDS = new Set(['fastfood', 'delivery', 'mystery']);
+
+const RIDER_VEHICLES = new Set(['bike', 'scooter']);
+
+function normalizeRiderOrder(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const known = (id) => KNOWN_LOCATION_IDS.has(id);
+  if (!known(raw.shopId) || !known(raw.destId)) return null;
+  const num = (value, min = 0) => Math.max(min, Math.round(Number(value) || 0));
+  return {
+    id: String(raw.id).slice(0, 40),
+    shopId: raw.shopId,
+    destId: raw.destId,
+    recipient: String(raw.recipient || '').slice(0, 24),
+    idol: Boolean(raw.idol),
+    items: String(raw.items || '').slice(0, 40),
+    tags: Array.isArray(raw.tags) ? raw.tags.map(String).slice(0, 3) : [],
+    fee: num(raw.fee),
+    trip: num(raw.trip),
+    note: String(raw.note || '').slice(0, 40),
+    acceptedAt: num(raw.acceptedAt),
+    deadline: num(raw.deadline),
+    status: raw.status === 'picked' ? 'picked' : 'accepted',
+  };
+}
+
+/** Rider registration and progress for the 初星速达 mini-program. null until registered. */
+function normalizeRiderState(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.registered) return null;
+  const num = (value, min = 0) => Math.max(min, Math.round(Number(value) || 0));
+  const rating = Number(raw.rating);
+  return {
+    registered: true,
+    name: String(raw.name || '').trim().slice(0, 16) || '新骑手',
+    vehicle: RIDER_VEHICLES.has(raw.vehicle) ? raw.vehicle : 'bike',
+    registeredDay: num(raw.registeredDay, 1),
+    online: Boolean(raw.online),
+    rating: Number.isFinite(rating) ? Math.min(5, Math.max(1, Math.round(rating * 100) / 100)) : 5,
+    completed: num(raw.completed),
+    onTime: num(raw.onTime),
+    late: num(raw.late),
+    cancelled: num(raw.cancelled),
+    earnings: num(raw.earnings),
+    // Board orders already taken (or cancelled) in the current board slot, so they don't come back.
+    takenSlot: String(raw.takenSlot || ''),
+    taken: Array.isArray(raw.taken) ? raw.taken.map(String).slice(-20) : [],
+    active: (Array.isArray(raw.active) ? raw.active : []).map(normalizeRiderOrder).filter(Boolean).slice(0, 3),
+  };
+}
+
+function normalizePartTimeRecords(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && PART_TIME_JOB_IDS.has(item.jobId))
+    .map((item) => ({
+      jobId: item.jobId,
+      day: Math.max(1, Math.round(Number(item.day) || 1)),
+      coins: Math.max(0, Math.round(Number(item.coins) || 0)),
+      note: String(item.note || '').slice(0, 60),
+    }))
+    .slice(-40);
+}
+
+/** VA-11 night shifts end at 23:45; a shift the player stepped out of can be resumed until then. */
+export const VA11_SHIFT_END_MINUTES = 23 * 60 + 45;
+const VA11_SNAPSHOT_MAX_CHARS = 80000;
+
+/** The unfinished VA-11 shift ({ day, snapshot }) the frame last reported, or null. */
+export function normalizeVa11Shift(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.snapshot || typeof raw.snapshot !== 'object') return null;
+  const day = Math.max(1, Math.round(Number(raw.day) || 1));
+  let size = Infinity;
+  try { size = JSON.stringify(raw.snapshot).length; } catch { /* circular or broken */ }
+  if (size > VA11_SNAPSHOT_MAX_CHARS) return null;
+  return { day, snapshot: raw.snapshot };
+}
+
+/** Pending shift that can still be picked up today (same day, before closing time). */
+export function resumableVa11Shift(state) {
+  const pending = normalizeVa11Shift(state?.va11Shift);
+  if (!pending || pending.day !== state.day) return null;
+  if ((Number(state.clockMinutes) || 0) >= VA11_SHIFT_END_MINUTES) return null;
+  return pending;
+}
+
+/**
+ * Settle one 初星兼职 shift: pay, stamina and time, plus a record for the app.
+ * `coins` is the whole payout (wage + tips); `minutes` is the in-game time the shift took.
+ */
+export function finishPartTimeShift(state, { jobId, coins = 0, energy = 0, minutes = 60, note = '' } = {}) {
+  if (!PART_TIME_JOB_IDS.has(jobId)) return state;
+  const pay = Math.max(0, Math.round(Number(coins) || 0));
+  const next = advanceFreeMinutes({
+    ...state,
+    coins: (Number(state.coins) || 0) + pay,
+    energy: Math.max(0, (Number(state.energy) || 0) - Math.max(0, Number(energy) || 0)),
+  }, Math.max(0, Number(minutes) || 0));
+  const records = normalizePartTimeRecords([
+    ...(state.partTimeRecords || []),
+    { jobId, day: state.day, coins: pay, note },
+  ]);
+  return { ...next, partTimeRecords: records };
+}
+
 export function normalizeFreeSandboxState(raw) {
   if (!raw || typeof raw !== 'object' || raw.mode !== 'free_sandbox') {
     return createFreeSandboxState({ startMode: 'encounter' });
@@ -854,7 +1186,8 @@ export function normalizeFreeSandboxState(raw) {
   for (const idol of FREE_SANDBOX_CAST) {
     const src = raw.roster?.[idol.id];
     const isProduced = Boolean(src?.isProduced);
-    const bondCap = Math.max(20, Math.min(100, Number(src?.bondCap ?? src?.unlockedCap) || 20));
+    const freeBond = normalizeFreeBond(idol.name, src || {});
+    const bondCap = freeBond.bondCap;
     const affection = Math.max(0, Math.min(100, Number(src?.affection) || 0));
     const bond = isProduced
       ? Math.max(0, Math.min(100, Number(src?.bond ?? src?.affection) || 0))
@@ -866,6 +1199,10 @@ export function normalizeFreeSandboxState(raw) {
       bond,
       bondCap,
       unlockedCap: bondCap,
+      bondSeen: freeBond.bondSeen,
+      bondLog: freeBond.bondLog,
+      song: normalizeFreeSong(src.song),
+      debutPlan: normalizeDebutPlan(src.debutPlan),
       isLover: Boolean(src.isLover),
       cohabiting: Boolean(src.cohabiting),
       relationTags: Array.isArray(src.relationTags) ? src.relationTags.map((t) => String(t).slice(0, 32)).filter(Boolean).slice(-8) : [],
@@ -875,6 +1212,7 @@ export function normalizeFreeSandboxState(raw) {
         Vi: Math.max(0, Math.round(Number(src.stats?.Vi) || 30)),
       },
       firstLiveCleared: Boolean(src.firstLiveCleared),
+      debutResult: src.debutResult && typeof src.debutResult === 'object' ? { ...src.debutResult } : null,
       memoryHooks: Array.isArray(src.memoryHooks) ? src.memoryHooks.map((t) => String(t).slice(0, 60)).filter(Boolean).slice(-12) : [],
       lastMetDay: Math.max(0, Math.round(Number(src.lastMetDay) || 0)),
     } : {});
@@ -951,6 +1289,9 @@ export function normalizeFreeSandboxState(raw) {
     phone: raw.phone && typeof raw.phone === 'object' ? raw.phone : null,
     snsSeen: Array.isArray(raw.snsSeen) ? [...new Set(raw.snsSeen.map(String))].slice(-80) : [],
     snsArchive: normalizeSnsArchive(raw.snsArchive),
+    partTimeRecords: normalizePartTimeRecords(raw.partTimeRecords),
+    va11Shift: normalizeVa11Shift(raw.va11Shift),
+    rider: normalizeRiderState(raw.rider),
     suggestedActions: Array.isArray(raw.suggestedActions)
       ? raw.suggestedActions.map((item) => String(item || '').trim().slice(0, 80)).filter(Boolean).slice(0, 4)
       : [],
@@ -958,6 +1299,9 @@ export function normalizeFreeSandboxState(raw) {
     producerProfile: normalizeProducerProfile(raw.producerProfile),
     relations: normalizeRelations(raw.relations),
     wardrobe: normalizeWardrobe(raw.wardrobe),
+    shop: normalizeShopState(raw.shop, day),
+    tcg: normalizeTcgState(raw.tcg),
+    photoPosts: normalizePhotoPosts(raw.photoPosts),
     dailyRelationNews: Array.isArray(raw.dailyRelationNews)
       ? raw.dailyRelationNews
         .filter((e) => e && typeof e === 'object' && String(e.text || '').trim())
@@ -1251,6 +1595,13 @@ export function resolveFreeWorldLocations(state, { l1Resolver = null } = {}) {
       continue;
     }
 
+    // 2b. Today is her first Live: she waits backstage whatever else was arranged.
+    const debutStay = debutWaitingStay(entry, { day: state.day, clockMinutes: now });
+    if (debutStay) {
+      result[idol.id] = { idolId: idol.id, name: idol.name, ...debutStay, source: 'l2_schedule', entry };
+      continue;
+    }
+
     // 3. L2 Scheduled override matching current time window (newest schedule wins, beats unpinned stays)
     let matchedSchedule = null;
     for (let i = schedules.length - 1; i >= 0; i -= 1) {
@@ -1380,6 +1731,10 @@ export function collectScheduleReminders(state, presentIdolIds = []) {
   for (const idolId of presentIdolIds) {
     const entry = state.roster?.[idolId];
     if (!entry) continue;
+    const debutStay = debutWaitingStay(entry, { day: state.day, clockMinutes: now });
+    if (debutStay && !DEBUT_HALL_LOCATIONS.includes(state.currentLocationId)) {
+      reminders.push(`[日程提醒] 现在已到 ${formatFreeClock(now)}，${entry.name}今天要在大堂的候场室${debutStay.activity}。让她自然地提出该出发了，或者邀制作人一起过去，不要生硬瞬移。`);
+    }
     const due = schedules.find(
       (s) => s.idolId === idolId && now >= s.fromMinutes && now < s.untilMinutes && s.locationId !== state.currentLocationId,
     );
@@ -1403,11 +1758,19 @@ export function collectScheduleReminders(state, presentIdolIds = []) {
   return reminders;
 }
 
-export function applyAffectionChange(state, idolId, delta) {
+export function applyAffectionChange(state, idolId, delta, { skipPerfume = false } = {}) {
   const id = canonicalFreeIdolId(idolId);
   const entry = state.roster?.[id];
-  if (!entry || !Number.isFinite(Number(delta)) || Number(delta) === 0) return state;
-  const rawNext = (Number(entry.affection) || 0) + Number(delta);
+  const rawDelta = Number(delta);
+  if (!entry || !Number.isFinite(rawDelta) || rawDelta === 0) return state;
+  let effectiveDelta = rawDelta;
+  if (rawDelta > 0 && !skipPerfume) {
+    const perfume = activePerfumeBuff(state.shop, state.day);
+    if (perfume && perfume.mult > 1) {
+      effectiveDelta = Math.max(rawDelta + 1, Math.round(rawDelta * perfume.mult));
+    }
+  }
+  const rawNext = (Number(entry.affection) || 0) + effectiveDelta;
   const nextAff = Math.min(100, Math.max(0, Math.round(rawNext)));
   if (nextAff === entry.affection) return state;
   return {
@@ -1417,6 +1780,448 @@ export function applyAffectionChange(state, idolId, delta) {
       [id]: { ...entry, affection: nextAff },
     },
   };
+}
+
+/** 购买星选商城商品：扣币、入背包/生效秘籍、记订单。 */
+export function purchaseShopItems(state, entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  if (!list.length) return { ok: false, reason: '购物车是空的。', state };
+  const shop = normalizeShopState(state.shop, state.day);
+  const ownedManuals = new Set(shop.ownedManuals);
+  const inventory = { ...shop.inventory };
+  let totalCost = 0;
+  const boughtNames = [];
+
+  for (const row of list) {
+    const item = shopItemById(row?.item?.id || row?.itemId || row?.id);
+    const qty = Math.max(1, Math.min(99, Math.round(Number(row?.qty) || 1)));
+    if (!item) return { ok: false, reason: '存在无效商品。', state };
+    if (item.unique) {
+      if (ownedManuals.has(item.id)) return { ok: false, reason: `已经拥有「${item.name}」，无需重复购买。`, state };
+      if (qty > 1) return { ok: false, reason: `「${item.name}」限购 1 件。`, state };
+      ownedManuals.add(item.id);
+      totalCost += item.price;
+      boughtNames.push(item.name);
+    } else {
+      inventory[item.id] = Math.min(99, (Number(inventory[item.id]) || 0) + qty);
+      totalCost += item.price * qty;
+      boughtNames.push(qty > 1 ? `${item.name} ×${qty}` : item.name);
+    }
+  }
+
+  const coins = Number(state.coins) || 0;
+  if (coins < totalCost) {
+    return { ok: false, reason: `初星币不足（需要 ${totalCost} 币，当前 ${coins} 币）。`, state };
+  }
+
+  const title = boughtNames.length > 2
+    ? `${boughtNames.slice(0, 2).join('、')} 等 ${boughtNames.length} 项`
+    : boughtNames.join('、');
+  const order = {
+    id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    day: Math.max(1, Math.round(Number(state.day) || 1)),
+    title,
+    total: totalCost,
+    status: '已签收',
+  };
+  const nextShop = {
+    ...shop,
+    inventory,
+    ownedManuals: [...ownedManuals],
+    orders: [...shop.orders, order].slice(-30),
+  };
+  return {
+    ok: true,
+    totalCost,
+    order,
+    summary: `在星选商城购买了 ${title}（-${totalCost} 币）。`,
+    state: {
+      ...state,
+      coins: coins - totalCost,
+      shop: nextShop,
+    },
+  };
+}
+
+/** 使用背包中的消耗品（体力恢复药 / 男士香水）。 */
+export function useShopInventoryItem(state, itemId) {
+  const item = shopItemById(itemId);
+  if (!item) return { ok: false, reason: '找不到这件物品。', state };
+  const shop = normalizeShopState(state.shop, state.day);
+  const count = Number(shop.inventory[item.id]) || 0;
+  if (count <= 0) return { ok: false, reason: `背包里没有「${item.name}」。`, state };
+
+  const nextInv = { ...shop.inventory };
+  if (count <= 1) delete nextInv[item.id];
+  else nextInv[item.id] = count - 1;
+
+  if (item.kind === 'stamina') {
+    const maxEnergy = Number(state.maxEnergy) || 100;
+    const before = Number(state.energy) || 0;
+    if (before >= maxEnergy) {
+      return { ok: false, reason: '当前体力已经是满的，先留着吧。', state };
+    }
+    const gain = Number(item.effect?.energy) || 30;
+    const after = Math.min(maxEnergy, before + gain);
+    return {
+      ok: true,
+      item,
+      summary: `喝下了「${item.name}」，体力恢复 +${after - before}（当前 ${after}/${maxEnergy}）。`,
+      state: {
+        ...state,
+        energy: after,
+        shop: { ...shop, inventory: nextInv },
+      },
+    };
+  }
+
+  if (item.kind === 'charm') {
+    const duration = Math.max(1, Number(item.effect?.durationDays) || 1);
+    const untilDay = (Number(state.day) || 1) + duration - 1;
+    const perfume = {
+      itemId: item.id,
+      name: item.name,
+      mult: Number(item.effect?.affectionMult) || 1.3,
+      giftBonus: Number(item.effect?.giftBonus) || 0,
+      untilDay,
+    };
+    const daysText = duration > 1 ? `持续 ${duration} 天（至第 ${untilDay} 日）` : '今日全天生效';
+    return {
+      ok: true,
+      item,
+      perfume,
+      summary: `喷上了「${item.name}」（${daysText}，好感获取 +${Math.round((perfume.mult - 1) * 100)}%${perfume.giftBonus ? `，送礼额外 +${perfume.giftBonus}` : ''}）。`,
+      state: {
+        ...state,
+        shop: {
+          ...shop,
+          inventory: nextInv,
+          activeBuffs: { ...shop.activeBuffs, perfume },
+        },
+      },
+    };
+  }
+
+  return { ok: false, reason: '这件物品不能直接使用（礼物请面对偶像赠送）。', state };
+}
+
+/** 赠送礼物给指定偶像：根据偶像隐藏偏好计算好感并记录发现的喜好。 */
+export function giveShopGiftToIdol(state, idolId, itemId) {
+  const id = canonicalFreeIdolId(idolId);
+  const entry = state.roster?.[id];
+  if (!entry) return { ok: false, reason: '找不到这位偶像。', state };
+  const item = shopItemById(itemId);
+  if (!item || item.kind !== 'gift') return { ok: false, reason: '这不是可赠送的礼物。', state };
+  const shop = normalizeShopState(state.shop, state.day);
+  const count = Number(shop.inventory[item.id]) || 0;
+  if (count <= 0) return { ok: false, reason: `背包里没有「${item.name}」。`, state };
+  const givenToday = Number(shop.giftToday[id]) || 0;
+  if (givenToday >= DAILY_GIFT_LIMIT_PER_IDOL) {
+    return { ok: false, reason: `今天已经给 ${entry.name} 送过 ${DAILY_GIFT_LIMIT_PER_IDOL} 次礼物了，明天再送吧。`, state };
+  }
+
+  const tier = giftPreferenceTier(id, item.id);
+  const meta = GIFT_TIER_META[tier] || GIFT_TIER_META.neutral;
+  const perfume = activePerfumeBuff(shop, state.day);
+  const baseWithPerfumeGift = meta.baseGain + (perfume?.giftBonus || 0);
+
+  const nextInv = { ...shop.inventory };
+  if (count <= 1) delete nextInv[item.id];
+  else nextInv[item.id] = count - 1;
+
+  const nextMemory = {
+    ...shop.giftMemory,
+    [id]: { ...(shop.giftMemory[id] || {}), [item.id]: tier },
+  };
+  const nextShop = {
+    ...shop,
+    inventory: nextInv,
+    giftToday: { ...shop.giftToday, [id]: givenToday + 1 },
+    giftMemory: nextMemory,
+  };
+
+  const beforeAff = Number(entry.affection) || 0;
+  let next = { ...state, shop: nextShop };
+  next = applyAffectionChange(next, id, baseWithPerfumeGift);
+  const afterAff = Number(next.roster?.[id]?.affection) || beforeAff;
+  const actualGain = afterAff - beforeAff;
+
+  return {
+    ok: true,
+    idolId: id,
+    idolName: entry.name,
+    item,
+    tier,
+    tierMeta: meta,
+    gain: actualGain,
+    perfumeActive: Boolean(perfume),
+    summary: `送给 ${entry.name}「${item.name}」—— ${meta.badge}！${entry.short}${meta.reaction}（好感 +${actualGain}${perfume ? '，含香水加成' : ''}）`,
+    state: next,
+  };
+}
+
+/** 牌店买卡包：100 初星币/包，每包 10 张，单张 SSR 概率 1%。 */
+export function buyTcgPacks(state, packCount = 1, random = Math.random) {
+  const count = Math.max(1, Math.min(10, Math.round(Number(packCount) || 1)));
+  const totalCost = count * TCG_PACK_PRICE;
+  const coins = Number(state.coins) || 0;
+  if (coins < totalCost) {
+    return { ok: false, reason: `初星币不足（需要 ${totalCost} 币，当前 ${coins} 币）。`, state };
+  }
+  const prevTcg = normalizeTcgState(state.tcg);
+  const collection = { ...prevTcg.collection };
+  const cards = [];
+  const newIds = new Set();
+  let ssrCount = 0;
+
+  for (let p = 0; p < count; p += 1) {
+    for (const card of rollTcgPack(random)) {
+      const wasOwned = (Number(collection[card.id]) || 0) > 0;
+      if (!wasOwned) newIds.add(card.id);
+      collection[card.id] = Math.min(999, (Number(collection[card.id]) || 0) + 1);
+      if (card.ssr) ssrCount += 1;
+      cards.push({ ...card, isNew: !wasOwned });
+    }
+  }
+
+  const nextTcg = {
+    ...prevTcg,
+    collection,
+    packsOpened: prevTcg.packsOpened + count,
+  };
+  const ssrHint = ssrCount > 0 ? `，爆出 ${ssrCount} 张 SSR！！` : '';
+  return {
+    ok: true,
+    packCount: count,
+    totalCost,
+    cards,
+    ssrCount,
+    newIds: [...newIds],
+    summary: `在初星牌店开启了 ${count} 包卡包（共 ${cards.length} 张，-${totalCost} 币${ssrHint}）。`,
+    state: {
+      ...state,
+      coins: coins - totalCost,
+      tcg: nextTcg,
+    },
+  };
+}
+
+/** 组卡：向指定主将卡组增减一张卡牌。 */
+export function setTcgDeckCard(state, commanderId, cardId, delta = 1) {
+  if (!TCG_COMMANDERS[commanderId]) return { ok: false, reason: '未知主将。', state };
+  const card = tcgCardById(cardId);
+  if (!card) return { ok: false, reason: '未知卡牌。', state };
+  if (card.faction !== commanderId && card.faction !== 'neutral') {
+    return { ok: false, reason: '该卡牌不属于当前主将或中立卡池。', state };
+  }
+  const prevTcg = normalizeTcgState(state.tcg);
+  const deck = [...(prevTcg.decks[commanderId] || [])];
+  const owned = Number(prevTcg.collection[card.id]) || 0;
+  const used = deck.filter((id) => id === card.id).length;
+
+  if (delta > 0) {
+    if (deck.length >= TCG_DECK_SIZE) return { ok: false, reason: `卡组已满 ${TCG_DECK_SIZE} 张。`, state };
+    const limit = tcgCopyLimit(card);
+    if (used >= limit) return { ok: false, reason: `「${card.name}」最多编入 ${limit} 张。`, state };
+    if (used >= owned) return { ok: false, reason: `「${card.name}」持有数量不足（已有 ${owned} 张）。`, state };
+    deck.push(card.id);
+  } else if (delta < 0) {
+    const idx = deck.lastIndexOf(card.id);
+    if (idx < 0) return { ok: false, reason: '卡组中没有这张卡。', state };
+    deck.splice(idx, 1);
+  }
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      tcg: {
+        ...prevTcg,
+        activeCommander: commanderId,
+        decks: { ...prevTcg.decks, [commanderId]: deck },
+      },
+    },
+  };
+}
+
+/** 一键自动从已拥有卡牌中补齐指定主将卡组至最多 30 张。 */
+export function autoFillTcgDeck(state, commanderId) {
+  if (!TCG_COMMANDERS[commanderId]) return { ok: false, reason: '未知主将。', state };
+  const prevTcg = normalizeTcgState(state.tcg);
+  const deck = [...(prevTcg.decks[commanderId] || [])];
+  const counts = {};
+  for (const id of deck) counts[id] = (counts[id] || 0) + 1;
+
+  // 优先编入：本主将 SSR -> 本主将专属 -> 中立 SSR -> 中立卡
+  const eligible = tcgCardsForCommander(commanderId).slice().sort((a, b) => {
+    const score = (c) => (c.faction === commanderId ? 20 : 0) + (c.ssr ? 10 : 0) - c.cost;
+    return score(b) - score(a);
+  });
+
+  for (const card of eligible) {
+    if (deck.length >= TCG_DECK_SIZE) break;
+    const owned = Number(prevTcg.collection[card.id]) || 0;
+    const maxCan = Math.min(owned, tcgCopyLimit(card));
+    while ((counts[card.id] || 0) < maxCan && deck.length < TCG_DECK_SIZE) {
+      deck.push(card.id);
+      counts[card.id] = (counts[card.id] || 0) + 1;
+    }
+  }
+
+  return {
+    ok: true,
+    count: deck.length,
+    summary: `已为 ${TCG_COMMANDERS[commanderId].name} 自动编入至 ${deck.length}/${TCG_DECK_SIZE} 张。`,
+    state: {
+      ...state,
+      tcg: {
+        ...prevTcg,
+        activeCommander: commanderId,
+        decks: { ...prevTcg.decks, [commanderId]: deck },
+      },
+    },
+  };
+}
+
+export function clearTcgDeck(state, commanderId) {
+  if (!TCG_COMMANDERS[commanderId]) return { ok: false, reason: '未知主将。', state };
+  const prevTcg = normalizeTcgState(state.tcg);
+  return {
+    ok: true,
+    state: {
+      ...state,
+      tcg: {
+        ...prevTcg,
+        activeCommander: commanderId,
+        decks: { ...prevTcg.decks, [commanderId]: [] },
+      },
+    },
+  };
+}
+
+export function setTcgActiveCommander(state, commanderId) {
+  if (!TCG_COMMANDERS[commanderId]) return state;
+  const prevTcg = normalizeTcgState(state.tcg);
+  return {
+    ...state,
+    tcg: { ...prevTcg, activeCommander: commanderId },
+  };
+}
+
+/** 结算一场「初星牌」对战（时间推进 + 初星币 + 偶像好感 + 胜负战绩）。 */
+export function resolveTcgDuelOutcome(state, {
+  idolId = '',
+  won = false,
+  playerScore = 0,
+  oppScore = 0,
+  turns = 1,
+} = {}) {
+  const id = canonicalFreeIdolId(idolId);
+  const idolName = idolInfoById(id)?.name || '对手';
+  const coinsDelta = won ? TCG_DUEL_REWARDS.winCoins : TCG_DUEL_REWARDS.loseCoins;
+  const affectionDelta = won ? TCG_DUEL_REWARDS.winAffection : TCG_DUEL_REWARDS.loseAffection;
+
+  let next = advanceFreeMinutes(state, TCG_DUEL_REWARDS.minutes);
+  next = {
+    ...next,
+    coins: Math.max(0, (Number(next.coins) || 0) + coinsDelta),
+  };
+  if (id) {
+    next = applyAffectionChange(next, id, affectionDelta);
+  }
+  const prevTcg = normalizeTcgState(next.tcg);
+  const prevStats = prevTcg.stats || { wins: 0, losses: 0, matches: 0 };
+  next = {
+    ...next,
+    tcg: {
+      ...prevTcg,
+      stats: {
+        wins: prevStats.wins + (won ? 1 : 0),
+        losses: prevStats.losses + (won ? 0 : 1),
+        matches: prevStats.matches + 1,
+      },
+    },
+  };
+  const profile = tcgOpponentProfile(id);
+  const flavor = won ? profile.winNotice : profile.loseNotice;
+  const summary = `🃏 初星牌对决结束（${turns} 回合，${playerScore} : ${oppScore}）！你${won ? '战胜了' : '惜败给了'}${idolName}（+${coinsDelta} 初星币${id ? ` · 好感 +${affectionDelta}` : ''}）。${flavor}`;
+  return {
+    ok: true,
+    state: next,
+    won: Boolean(won),
+    coinsDelta,
+    affectionDelta,
+    summary,
+  };
+}
+
+/** 发布一张摄影模式拍立得/Ins 成图到初星圈（附偶像好感 +2 与 10 分钟流逝）。 */
+export function addPhotoSnsPost(state, {
+  idolId = '',
+  idolName = '',
+  locationLabel = '',
+  timeLabel = '',
+  caption = '',
+  photoDataUrl = '',
+  metaSummary = '',
+  idolReaction = '',
+  comments = [],
+} = {}) {
+  const id = canonicalFreeIdolId(idolId);
+  const resolvedName = idolName || idolInfoById(id)?.name || '偶像';
+  const post = normalizePhotoPosts([{
+    id: `photo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    idolId: id,
+    idolName: resolvedName,
+    locationLabel,
+    timeLabel,
+    day: state.day,
+    caption,
+    photoDataUrl,
+    metaSummary,
+    idolReaction,
+    comments,
+    likes: 18 + Math.floor(Math.random() * 60),
+    liked: false,
+  }])[0];
+  let next = advanceFreeMinutes(state, 10);
+  if (id) {
+    next = applyAffectionChange(next, id, 2);
+    const entry = next.roster?.[id];
+    if (entry) {
+      const detail = [metaSummary, caption ? `配文「${caption.slice(0, 40)}」` : ''].filter(Boolean).join('，');
+      const hook = `第${state.day}日在${locationLabel || '学园'}一起拍了照片${detail ? `（${detail}）` : ''}并发了初星圈`;
+      const prevHooks = Array.isArray(entry.memoryHooks) ? entry.memoryHooks : [];
+      next = {
+        ...next,
+        roster: {
+          ...next.roster,
+          [id]: {
+            ...entry,
+            memoryHooks: [...prevHooks.filter((h) => h !== hook), hook].slice(-12),
+          },
+        },
+      };
+    }
+  }
+  const prev = normalizePhotoPosts(next.photoPosts);
+  next = {
+    ...next,
+    photoPosts: [post, ...prev].slice(0, MAX_PHOTO_POSTS),
+  };
+  return { ok: true, post, state: next };
+}
+
+export function togglePhotoPostLike(state, postId) {
+  const prev = normalizePhotoPosts(state.photoPosts);
+  let changed = false;
+  const nextPosts = prev.map((p) => {
+    if (p.id !== postId) return p;
+    changed = true;
+    const liked = !p.liked;
+    return { ...p, liked, likes: Math.max(0, p.likes + (liked ? 1 : -1)) };
+  });
+  return changed ? { ...state, photoPosts: nextPosts } : state;
 }
 
 /**
@@ -1515,14 +2320,28 @@ export function sleepToNextDay(state) {
       leaveAfterMins: 60,
     };
   }
+  // 羁绊帮助「自己找门路」：她每晚自己加练，最弱的一项 +2。
+  const roster = { ...(state.roster || {}) };
+  for (const [idolId, entry] of Object.entries(roster)) {
+    const extra = entry?.isProduced ? freeBondPerkValue(entry, 'solo') : 0;
+    if (!extra) continue;
+    const weakest = ['Vo', 'Da', 'Vi'].reduce((low, key) => ((Number(entry.stats?.[key]) || 0) < (Number(entry.stats?.[low]) || 0) ? key : low), 'Vo');
+    roster[idolId] = { ...entry, stats: { ...entry.stats, [weakest]: (Number(entry.stats?.[weakest]) || 0) + extra } };
+  }
+  const prevShop = normalizeShopState(state.shop, nextDay);
   const nextState = {
     ...state,
+    roster,
     day: nextDay,
     clockMinutes: 8 * 60,
     weather: nextWeather,
     energy: state.maxEnergy || 100,
     currentLocationId: startLocationId,
     companions: [],
+    shop: {
+      ...prevShop,
+      giftToday: {},
+    },
     worldOverrides: {
       stays,
       schedules: [],
@@ -1847,6 +2666,14 @@ export function buildFreeSandboxContext(state, { l1Resolver = null, playerText =
         : '｜非担当（无羁绊值）';
       const hooks = p.entry.memoryHooks?.length ? `｜记忆：${p.entry.memoryHooks.slice(-3).join('；')}` : '';
       lines.push(`- ${p.name}${gradeTag}（${role}｜${followTag}｜关系：${tier.label}｜好感 ${p.entry.affection}${bondInfo}｜状态：${p.activity}${hooks}）`);
+      if (p.entry.isProduced) {
+        const bondLine = freeBondContextLine(p.entry);
+        if (bondLine) lines.push(bondLine);
+        const songLine = freeSongContextLine(p.entry);
+        if (songLine) lines.push(songLine);
+        const debutLine = debutContextLine(p.entry, { day: state.day, clockMinutes: clampMinutes(state.clockMinutes) });
+        if (debutLine) lines.push(debutLine);
+      }
     }
     if (present.length >= 2) {
       lines.push(`【多人同场提醒】当前共有 ${present.length} 位偶像在场（${present.map((p) => p.name).join('、')}）。请让每位在场角色都保持存在感，切勿让正在与制作人同行的伙伴隐身或全程沉默——即使制作人正在和其中一人交谈，同场其他角色也应自然插话、附和或给出表情与反应。`);
@@ -1879,13 +2706,13 @@ export function buildFreeSandboxContext(state, { l1Resolver = null, playerText =
   const activeNonBond = activeQuests.filter((q) => q.type !== 'bond');
 
   if (activeBondHere.length) {
-    lines.push('', '【在场角色的羁绊突破契机（请直接融入自然对话推进，无需任何按钮）】');
+    lines.push('', '【等着观看的羁绊剧情】');
     for (const q of activeBondHere) {
       const targetId = q.bondTargetId || q.keyActors?.[0];
       const target = state.roster?.[targetId];
-      const targetName = target?.name || idolInfoById(targetId)?.name || targetId;
-      lines.push(`- ${targetName} 正处于担当羁绊突破节点「${q.title}」（当前羁绊上限 ${target?.bondCap ?? target?.unlockedCap ?? 20}）｜内心主题：${q.hiddenTruth}`);
-      lines.push(`  指引：顺着眼下的对话气氛自然带出这段心事或交心互动；只要制作人的回应真诚打动了她、完成这次情感或信任突破，就在本轮 <world_delta> 中填入 "quest_resolve": ["${q.title}"]，系统会自动解锁她的下一档担当羁绊上限并记入羁绊。`);
+      const status = freeBondStatus(target);
+      if (!status.rank) continue;
+      lines.push(`- ${target.name}的羁绊剧情《${status.rank.title}》还没演。玩家会单独观看这一话，闲聊里不要提前把这一话的心事和转变演完，也不要在 <world_delta> 里结束它。`);
     }
   }
 
@@ -1915,6 +2742,19 @@ export function buildFreeSandboxContext(state, { l1Resolver = null, playerText =
   }
 
   // Persistent story memory: earlier summarized batches + full text of the most recent 10 turns
+  const presentIdSet = new Set(present.map((p) => p.idolId));
+  const recentPhotos = normalizePhotoPosts(state.photoPosts)
+    .filter((p) => p.idolId && presentIdSet.has(p.idolId))
+    .slice(0, 2);
+  if (recentPhotos.length) {
+    lines.push('', '【最近一起拍的初星圈照片（在场偶像记得这些照片与修图，对话中可自然提及或延续吐槽）】');
+    for (const ph of recentPhotos) {
+      const cap = ph.caption ? `｜配文：「${ph.caption}」` : '';
+      const react = ph.idolReaction ? `｜她当时的反应：${ph.idolReaction}` : '';
+      lines.push(`- [第${ph.day}日 ${ph.timeLabel} · ${ph.locationLabel}] ${ph.idolName}（${ph.metaSummary || '拍立得合影'}）${cap}${react}`);
+    }
+  }
+
   const mem = normalizeStoryMemory(state.storyMemory);
   if (mem.summaries.length) {
     lines.push('', '【前情剧情总结（早先经历，请保持剧情与人际记忆连贯）】');

@@ -1,25 +1,26 @@
 import { createExportedBeatVoiceCache } from './beat-local-jobs.js';
-import { createSceneDirector } from './live-portrait.js?v=20261209-egao2-lipsync-v1';
+import { createSceneDirector } from './live-portrait.js?v=20261212-lipsync-overopen-fix-v1';
 import { resolveSharedStageMode } from './stage-mode.js?v=20261112-single-renderer-v1';
 import { performanceRecommendations } from './performance-monitor-core.js?v=20261030-perf-diagnostic-v2';
 import { sceneIdolId } from './scene-protocol.js?v=20261111-hkne-motions-v1';
-import { buildStageSlides, cameraWalkOffset, parseBeatScript, resolveActorPoses, resolveBeatCue } from './beat-protocol.js?v=20261208-scene-cast-lock-v1';
+import { buildStageSlides, cameraWalkOffset, parseBeatScript, resolveActorPoses, resolveBeatCue } from './beat-protocol.js?v=20261212-seated-posture-v1';
 import { applyActorPose, applyCameraPose } from './scene-free-look.js?v=20261103-camera-lens-v1';
 import { BeatScenePool } from './beat-scene-pool.js?v=20261202-bg-return-v1';
 import { isBeatScene } from './beat-background-assets.js?v=20261108-chat-clock-v1';
 import { beatSpeakerStyle } from './beat-speaker-theme.js?v=20261007-speaker-colors-v1';
-import { BEAT_KEEP_CUE } from './beat-cues.js?v=beat-action-keep-v1';
+import { BEAT_KEEP_CUE } from './beat-cues.js?v=20261212-seated-posture-v1';
+import { computeActorPosturesBeforeBeat } from './seated-posture.js?v=20261212-seated-posture-v1';
 import { BEAT_ACTOR_NAMES, BEAT_CUES, BEAT_EFFECTS, BEAT_FACES, BEAT_OVERLAYS, BEAT_POSITIONS, BEAT_SHOTS, BEAT_SPEAKER_NAMES, backgroundDepthBlur, backgroundPanAmount, backgroundPanPosition, beatActorId, beatBackgroundChanged, buildBackgroundPlan, estimateBeatHold, getShotPreset, plateCoverFromCameraPose, plateCoverToBackground, preparedStageCovers, resolveBeatCameraPreset, resolveBeatShot, stagePlateCover, stagePositionOffset, zoomPlateCover } from './beat-player-core.js?v=20261208-2d-motion-v1';
 import { BEAT_BACKGROUND_NAMES, backgroundAssetUrl, preloadBackgrounds } from './beat-backgrounds.js?v=20261017-browser-cache-v1';
 import { TtsLipSyncAnalyzer } from './tts-lip-sync.js?v=20261209-egao2-lipsync-v1';
 import { BeatAudioPlayback } from './beat-audio-playback.js';
 import { readBeatAudioVolumes } from './beat-audio.js';
 import { loadResourceLibrary, ResourceSession } from './asset-runtime.js?v=20261202-profile-bytes';
-import { buildDialogueAssetPlan } from './dialogue-asset-plan.js?v=20261202-live-merge';
+import { buildDialogueAssetPlan } from './dialogue-asset-plan.js?v=20261212-seated-posture-v1';
 import { createResourceLoading } from './resource-loading.js?v=20261202-profile-bytes';
 import { ResourceBarrier } from './resource-barrier.js';
-import { buildChatPrompt, createChatBridge, normalizeChatReply } from './beat-chat.js?v=20261208-no-timeout-v1';
-import { BeatStagingV2 } from './beat-staging-v2.js?v=20261209-single-cam-fix-v1';
+import { buildChatPrompt, createChatBridge, normalizeChatReply } from './beat-chat.js?v=20261212-seated-posture-v1';
+import { BeatStagingV2 } from './beat-staging-v2.js?v=20261212-trio-slot-fix-v1';
 import { estimateTypewriterDuration, isProducerSpeaker, typewriterDelayMs, TYPEWRITER_DEFAULTS } from './dialogue-reveal.js?v=producer-voice-v1';
 import { listCustomBackgrounds, loadCustomBackgroundImage } from './custom-background.js?v=20261112-custom-background-v3';
 
@@ -156,6 +157,7 @@ export class BeatPlayerApp {
         this.fixedCameraOptions = options.fixedCameraOptions || null;
         this.baseFixedCameraOptions = this.fixedCameraOptions;
         this.defaultCostumes = options.defaultCostumes || {};
+        this.producerVoiceEnabled = options.producerVoiceEnabled !== false;
         this.backgroundImages = new Map();
         this.customBackgrounds = new Map();
         this.customBackgroundsReadyState = false;
@@ -367,11 +369,27 @@ export class BeatPlayerApp {
     compile({ prepareCompiled, silent = false, preserveBeatAudio = false, scriptName = '' } = {}) {
         const parsed = this.parseScript();
         const stage = buildStageSlides(parsed.beats, NAME_MAP, { preenterSceneCast: Boolean(this.stagingV2?.enabled) });
-        const preloadPlan = this.buildPreloadPlan(parsed.beats);
         const backgroundPlan = buildBackgroundPlan(parsed.beats).filter(name => !isCustomBackgroundName(name));
+        const previousBg = this.compiled?.beats?.[Math.max(0, this.state.current)]?.background || '';
+        const nextFirstBg = parsed.beats?.[0]?.background || '';
+        const carriedPostures = new Map();
+        if (!beatBackgroundChanged(previousBg, nextFirstBg, parsed.beats?.[0]?.backgroundExplicit)) {
+            for (const entry of this.director.allEntries()) {
+                if (entry.present && entry.player?.seatedPosture) {
+                    carriedPostures.set(entry.view.idolId, entry.player.seatedPosture);
+                }
+            }
+        }
+        const preloadPlan = this.buildPreloadPlan(parsed.beats, carriedPostures);
         this.stop({ preserveBeatAudio });
         this.stagingV2?.resetSceneState?.();
         const reuseStage = this.canReusePreparedStage(preloadPlan, backgroundPlan);
+        this.initialSeatedPostures = reuseStage ? carriedPostures : new Map();
+        if (!reuseStage) {
+            for (const entry of this.director.allEntries()) {
+                entry.player?.setSeatedPosture?.('');
+            }
+        }
         this.state.selectedChoice = -1;
         this.needsResourcePreparation = false;
         this.hideChoicePanel();
@@ -844,6 +862,15 @@ export class BeatPlayerApp {
             if (wipe) await wipe.covered;
             if (generation !== this.state.generation || (wipe && !wipe.active())) return false;
             this.renderBeat(beat);
+            const posturesBeforeBeat = (sceneChanged || clockTransition)
+                ? new Map()
+                : computeActorPosturesBeforeBeat(this.compiled.beats, index, beatActorId, {
+                    initialPostures: this.initialSeatedPostures,
+                    backgroundChanged: beatBackgroundChanged,
+                });
+            for (const entry of this.director.allEntries()) {
+                entry.player?.setSeatedPosture?.(posturesBeforeBeat.get(entry.view.idolId) || '');
+            }
             let cuePrepared = false;
             const ready = await this.director.sync(this.compiled.slides, slideIndex, {
                 animate: false,
@@ -903,6 +930,10 @@ export class BeatPlayerApp {
         this.exportedVoiceCache.preload.catch(() => {});
     }
 
+    setProducerVoiceEnabled(enabled) {
+        this.producerVoiceEnabled = enabled !== false;
+    }
+
     prepareBeatVoices(start = 0, { localOnly = false } = {}) {
         if (this.exportedVoiceCache || !this.tts?.prepare || !this.ttsSession) return;
         const beats = this.compiled.beats;
@@ -911,6 +942,7 @@ export class BeatPlayerApp {
             const beat = beats[index];
             if (!beat?.ttsText) continue;
             const speakerName = NAME_MAP[beat.speaker] || beat.speaker;
+            if (this.producerVoiceEnabled === false && isProducerSpeaker(speakerName)) continue;
             const local = this.tts.usesIrodori?.(speakerName);
             if (local ? index >= start + 2 : localOnly) continue;
             this.tts.prepare({
@@ -966,6 +998,7 @@ export class BeatPlayerApp {
         this.stopTtsLipSync();
         this.tts?.stopPlayback?.();
         if (!beat?.ttsText) return Promise.resolve(false);
+        if (this.producerVoiceEnabled === false && isProducerSpeaker(speakerName)) return Promise.resolve(false);
         const index = this.state.current;
         const session = this.ttsSession;
         const exportedCache = this.exportedVoiceCache;
@@ -1453,7 +1486,7 @@ export class BeatPlayerApp {
         this.poseMoveFrame = requestAnimationFrame(tick);
     }
 
-    buildPreloadPlan(beats) {
+    buildPreloadPlan(beats, carriedPostures = null) {
         const cast = [];
         const cuesById = {};
         const costumesById = {};
@@ -1470,6 +1503,15 @@ export class BeatPlayerApp {
             for (const overlay of beat.overlay || []) {
                 const overlayCue = `${speakerName}(${resolveBeatCue(overlay)})`;
                 if (!cuesById[idolId].includes(overlayCue)) cuesById[idolId].push(overlayCue);
+            }
+        }
+        if (carriedPostures instanceof Map) {
+            for (const [idolId, posture] of carriedPostures.entries()) {
+                if (!cast.includes(idolId) || !posture) continue;
+                const speakerName = NAME_MAP[idolId] || idolId;
+                const sitCue = `${speakerName}(${resolveBeatCue(posture)})`;
+                cuesById[idolId] ||= [];
+                if (!cuesById[idolId].includes(sitCue)) cuesById[idolId].push(sitCue);
             }
         }
         return { cast, cuesById, costumesById };

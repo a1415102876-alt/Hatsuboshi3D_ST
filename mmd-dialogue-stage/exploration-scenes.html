@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>场景清单 · 初星日常</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./exploration-scenes.css">
+<link rel="stylesheet" href="./exploration-campus-map.css">
+<link rel="stylesheet" href="./exploration-day-panel.css">
+<script type="importmap">
+{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}
+</script>
+<body>
+<canvas id="view" aria-label="3D 场景预览，拖动环视，WASD 移动"></canvas>
+<header>
+    <button id="toggle" class="paper" aria-expanded="true" aria-controls="catalog" title="场景清单 (M)">
+        <svg viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16M15 5v16"/></svg>
+        <span>场景清单</span><small id="count"></small>
+        <svg class="fold" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <nav class="paper" aria-label="预览工具">
+        <button id="ao" aria-pressed="true" title="环境光遮蔽，增强墙角与物体接触处的阴影 (O)" aria-label="环境光遮蔽">AO</button>
+        <button id="fly" aria-pressed="false" disabled title="切换步行与飞行 (V)">自由飞行</button>
+        <button id="reset" disabled title="回到初始位置 (R)">复位</button>
+        <button id="copy" disabled title="复制包含场景、位置和朝向的链接">
+            <svg viewBox="0 0 24 24"><path d="M9 15l6-6M8 10 5 13a4 4 0 0 0 6 6l3-3m2-2 3-3a4 4 0 0 0-6-6l-3 3"/></svg>复制视点
+        </button>
+    </nav>
+</header>
+<div id="dayPanel" hidden></div>
+<aside id="catalog" class="paper">
+    <button type="button" id="campus" aria-pressed="false">学园连通地图 <small>六区步行探索</small></button>
+    <label class="find">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        <input type="search" id="search" autocomplete="off" placeholder="搜索地点、时段或场景 ID" aria-label="搜索场景">
+    </label>
+    <div id="groups" aria-label="场景分类"></div>
+    <div id="list" aria-label="选择场景"></div>
+</aside>
+<div id="campusMap" hidden></div>
+<button id="returnCampus" class="paper" hidden title="返回进楼时的学园入口">
+    <svg viewBox="0 0 24 24"><path d="M10 6 4 12l6 6M4 12h12a4 4 0 0 1 4 4v3"/></svg>回到原入口
+</button>
+<div id="campusHello" class="paper" role="status" hidden><strong></strong><span></span></div>
+<div id="loading" class="paper" role="status">
+    <div class="spinner"></div><span id="message">正在读取场景清单…</span>
+    <button id="retry" hidden>重试</button>
+</div>
+<div id="toast" role="status" hidden></div>
+<footer>
+    <button id="doorPrompt" hidden><kbd>E</kbd><span></span></button>
+    <a id="story" hidden target="_blank" rel="noopener">进入互动原型 ↗</a>
+    <div id="station" class="paper">
+        <button id="prev" aria-label="上一场景" title="上一场景 ([)" disabled><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <div><div class="label"><strong id="name">自由探索</strong><span id="time"></span></div>
+        <div id="position">正在准备…</div></div>
+        <button id="next" aria-label="下一场景" title="下一场景 (])" disabled><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <small id="hint"></small>
+</footer>
+<dialog id="roomPicker" aria-labelledby="roomTitle">
+    <form method="dialog">
+        <h2 id="roomTitle">特教室</h2>
+        <button aria-label="关闭" title="关闭 (Esc)"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    </form>
+    <div id="rooms"></div>
+</dialog>
+<dialog id="linkDialog"><form method="dialog">
+    <label>当前视点链接<input readonly id="link"></label>
+    <button>关闭</button>
+</form></dialog>
+<script type="module" src="./exploration-scenes.js"></script>
+</body>
+</html>

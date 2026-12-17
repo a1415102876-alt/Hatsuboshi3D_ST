@@ -682,12 +682,19 @@ export function installLookFrameHook(player, lookRef) {
         rig.state = stepLookAtState(rig.state, target || NEUTRAL_LOOK, dt);
         if (!target && lookIsNeutral(rig.state)) rig.state = createLookAtState();
     };
+    // A merged guest is drawn by its host (live-portrait beginMergedGuests):
+    // the look offsets go on while the host draws, then come off again.
+    player.beforeMergedDraw = () => { player.__mergedLookApplied = applyLookForDraw(player); };
+    player.afterMergedDraw = () => {
+        if (player.__mergedLookApplied) restoreLookAfterDraw(player);
+        player.__mergedLookApplied = false;
+    };
     if (typeof player.renderFrame === 'function') {
         const originalRender = player.renderFrame.bind(player);
         player.renderFrame = (...args) => {
             const shared = player.sharedStage;
             // Outside a shared-stage composition renderFrame only schedules one.
-            if ((shared && !shared.composing) || player.__stagingLookDrawing) return originalRender(...args);
+            if ((shared && !shared.composing) || player.__stagingLookDrawing || player.isMergedGuest?.()) return originalRender(...args);
             player.__stagingLookDrawing = true;
             const applied = applyLookForDraw(player);
             try {

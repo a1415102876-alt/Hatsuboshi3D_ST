@@ -28,6 +28,63 @@ const settings = () => ({
     diffusion: { enabled: true, diffusion: 0.36, blend: 0.52 },
 });
 
+test('environment AO resolves at half size before the cast, preserves depth, and keeps campus reflection off', () => {
+    const gpu = renderer(), post = new GakumasPostPass(gpu, {renderScale:1});
+    post.enabled = true;
+    post.apply(settings());
+    const camera = new THREE.PerspectiveCamera(64,16/9,0.12,1500);
+    const occlusion = {scale:1, radius:0.6, strength:2.15, toLight:new THREE.Vector3(0,1,0)};
+    let actors = 0;
+    post.render(() => assert.equal(gpu.target,post.color),camera,{
+        present:false, captureSpace:false, occlusion,
+        drawForeground() {
+            ++actors;
+            assert.equal(gpu.target,post.color);
+            assert.equal(gpu.autoClear,false);
+            assert.equal(gpu.draws.at(-1).material,post.copyMaterial);
+            assert.equal(gpu.draws.at(-1).inputs.gkSource,post.spaceFull.texture);
+            assert.equal(post.copyMaterial.depthWrite,false);
+        },
+    });
+    assert.equal(actors,1);
+    const [ao,filter,resolve,,taa] = gpu.draws;
+    assert.equal(ao.material,post.aoMaterial);
+    assert.equal(ao.inputs.gkDepth,post.color.depthTexture);
+    assert.deepEqual([ao.target.width,ao.target.height],[640,360]);
+    assert.equal(filter.inputs.gkAo,ao.target.texture);
+    assert.equal(resolve.inputs.gkAo,filter.target.texture);
+    assert.equal(resolve.material.uniforms.gkReflectFloor.value,0);
+    assert.equal(taa.material,post.taaMaterial);
+    assert.equal(taa.inputs.gkCurrent,post.color.texture);
+    assert.equal(gpu.autoClear,false);
+    post.dispose();
+});
+
+test('AO can reuse the indoor reflection pass and a subsequent ordinary frame has no AO costs', () => {
+    const gpu = renderer(false), post = new GakumasPostPass(gpu, {renderScale:1});
+    gpu.getSize = v => v.set(911,631);
+    post.enabled = true;
+    post.apply(settings());
+    post.setModule('taa',false);
+    const camera = new THREE.PerspectiveCamera(64,911/631,0.027,450);
+    const occlusion = {scale:1.5, radius:0.6, strength:2.15, toLight:new THREE.Vector3()};
+    post.render(()=>{},camera,{present:false,occlusion});
+    assert.deepEqual(post.spaceMaterial.uniforms.gkAoSize.value.toArray(),[455,315]);
+    assert.equal(post.spaceMaterial.uniforms.gkReflectFloor.value,1);
+    assert.equal(post.aoMaterial.uniforms.gkCamera.value.y,300);
+    assert.equal(post.aoMaterial.uniforms.gkPhase.value,0);
+    assert.equal(gpu.draws.at(-1).inputs.gkSource,post.spaceFull.texture);
+    gpu.draws.length = 0;
+    post.render(()=>{},camera,{present:false});
+    assert.equal(gpu.draws[0].material,post.spaceMaterial);
+    assert.equal(post.spaceMaterial.uniforms.gkAoStrength.value,0);
+    assert.equal(post.spaceMaterial.uniforms.gkAo.value,null);
+    gpu.draws.length = 0;
+    post.render(()=>{},camera,{present:false,captureSpace:false});
+    assert.equal(gpu.draws.some(draw=>draw.material===post.aoMaterial || draw.material===post.spaceMaterial),false);
+    post.dispose();
+});
+
 test('offscreen presentation still composites effects; only explicit raw extraction skips them', () => {
     const gpu = renderer(), post = new GakumasPostPass(gpu);
     post.enabled = true;

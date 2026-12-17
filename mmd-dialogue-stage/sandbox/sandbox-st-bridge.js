@@ -159,17 +159,14 @@ export function createSandboxStBridge({
     return saveScope;
   }
 
-  async function sendPrimaryPrompt(prompt, { userSummary = '', system = '', output = '', timeoutMs = 10 * 60 * 1000 } = {}) {
+  async function sendPrimaryPrompt(prompt, { userSummary = '', system = '', output = '', timeoutMs = 0 } = {}) {
     const scope = await ensureSaveScope();
     const requestId = nextId('sbx-story');
-    const effectiveTimeout = Number(timeoutMs);
     return new Promise((resolve, reject) => {
-      const timer = Number.isFinite(effectiveTimeout) && effectiveTimeout > 0
-        ? setTimeout(() => {
-            pendingPrimary.delete(requestId);
-            reject(new Error('SillyTavern 伪同层生成超时'));
-          }, effectiveTimeout)
-        : null;
+      const timer = Number(timeoutMs) > 0 ? setTimeout(() => {
+        pendingPrimary.delete(requestId);
+        reject(new Error('SillyTavern 伪同层生成超时'));
+      }, Number(timeoutMs)) : null;
       pendingPrimary.set(requestId, { resolve, reject, timer });
       try {
         post({
@@ -189,17 +186,14 @@ export function createSandboxStBridge({
     });
   }
 
-  async function sendQuietPrompt(prompt, { system = '', allowPresetFallback = true, timeoutMs = 10 * 60 * 1000 } = {}) {
+  async function sendQuietPrompt(prompt, { system = '', allowPresetFallback = true, timeoutMs = 0 } = {}) {
     const scope = await ensureSaveScope();
     const requestId = nextId('sbx-quiet');
-    const effectiveTimeout = Number(timeoutMs);
     return new Promise((resolve, reject) => {
-      const timer = Number.isFinite(effectiveTimeout) && effectiveTimeout > 0
-        ? setTimeout(() => {
-            pendingQuiet.delete(requestId);
-            reject(new Error('SillyTavern 静默生成超时'));
-          }, effectiveTimeout)
-        : null;
+      const timer = Number(timeoutMs) > 0 ? setTimeout(() => {
+        pendingQuiet.delete(requestId);
+        reject(new Error('SillyTavern 静默生成超时'));
+      }, Number(timeoutMs)) : null;
       pendingQuiet.set(requestId, { resolve, reject, timer });
       try {
         post({
@@ -208,6 +202,7 @@ export function createSandboxStBridge({
           saveScope: scope,
           system: String(system || ''),
           allowPresetFallback: allowPresetFallback !== false,
+          timeoutMs: Number(timeoutMs) || 0,
           prompt: String(prompt || ''),
         });
       } catch (error) {

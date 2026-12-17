@@ -1,9 +1,18 @@
-import { parseBeatScript } from './beat-protocol.js?v=producer-voice-v1';
+import { parseBeatScript } from './beat-protocol.js?v=20261212-seated-posture-v1';
 import { irodoriCaptionPrompt, normalizeIrodoriCaption } from './irodori-tts.js?v=producer-voice-v1';
 import { activateTavernWorldbook, importTavernWorldbook } from './worldbook-scan.js';
-import { TRUNCATED_REPLY_MESSAGE, chatTransport } from './chat-transport.js?v=20261209-st-sync-v1';
+import { TRUNCATED_REPLY_MESSAGE, chatTransport, normalizeTavernSource } from './chat-transport.js?v=20261209-kotone-proto-v1';
+import {
+    MEOWSSIAH_PROTOCOL,
+    STANDARD_PROTOCOL,
+    extractMeowssiahReply,
+    isGeminiExtraFieldError,
+    isMissingThoughtSignatureError,
+    normalizeRequestProtocol,
+    transformToMeowssiahRequest,
+} from './Kotone-protocol.js?v=20261216-reasoning-fallback-v1';
 import { locationSpotPrompt } from './stage-location-presets.js?v=20261208-location-spots-v1';
-export { chatCompletionsUrl } from './chat-transport.js?v=20261209-st-sync-v1';
+export { chatCompletionsUrl } from './chat-transport.js?v=20261209-kotone-proto-v1';
 
 const DEFAULT_BACKGROUND = '家·教室（午）';
 const PLAYER_CHAT_NIGHT = '家·教室（夜）';
@@ -84,6 +93,7 @@ export function beatStageHint() {
         '- camera：兼容 wide|medium|close|reaction|keep，也可用 3D 专用机位 ID：单人默认用正面景别 medium_bust / telephoto_closeup（偶尔情绪氛围再用 oblique_medium / slight_low_angle / slight_high_angle，不要正面侧面反复横跳）；双人 ots_on_left_medium / ots_on_right_medium / ots_on_left_close / ots_on_right_close / side_two_shot_low / dual_medium / depth_dual_medium；三人 trio_wide / trio_front_wide / trio_row_wide / trio_row_oblique / ots_over_front_to_pair / ots_over_left_to_pair / behind_single_center / between_pair_to_single / between_two_to_front / between_two_to_left / between_two_to_right。',
         '- camera-motion（可选，仅关键情绪处使用，不要每句都加）：缓动 push_in_slow（缓推）、pull_out_slow（缓拉）、crane_reveal（高机位缓降）、handheld_breathe（轻微呼吸）；冲击 snap_zoom_in（急推震惊）、impact_shake（拍桌/大喊微震）、dolly_zoom（希区柯克变焦）。',
         '- camera-transition（可选，默认硬切）：glide_cut（缓动轨移切机位）、whip_pan（甩镜快速切人）。',
+        '【坐姿动作暂禁用】当前版本禁止输出任何坐姿与起身相关 cue（包括 sit-001、sit-002、standup-001、standup-002、站起001、站起002、drink-sit、eat、eat-001、eat-002、eat-003）；即使剧情在教室、食堂、咖啡馆或休息场景，也一律使用常规站姿交流动作（如 talk、happy、drink-stand、think、shy 等）。',
         ...[locationSpotPrompt()].filter(Boolean),
     ].join('\n');
 }
@@ -248,6 +258,7 @@ export function normalizeChatReply(source, options = {}) {
     const preserveBackground = Boolean(options.preserveBackground);
     const parsed = parseBeatScript(script, {
         allowOtherSpeakers: true,
+        inheritLook: options.inheritLook,
         ...(preserveBackground ? {} : {
             backgrounds: [options.background || DEFAULT_BACKGROUND],
             defaultBackground: options.background || DEFAULT_BACKGROUND,
@@ -624,11 +635,16 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
             characterName,
             worldbookEntries: worldbookOverride,
             signal: externalSignal,
+            requestProtocol: requestProtocolOverride,
+            settings: settingsOverride,
+            silent = false,
+            // false：回复本来就不是 Beat（剧情总结的纯文本、支线的 JSON），只要求非空，原样返回。
+            expectBeats = true,
         } = {}) {
             if (disposed) throw new Error('闲聊桥已关闭');
             const text = String(prompt || '').trim();
             if (!text) throw new Error('闲聊提示词为空');
-            const settings = readSettings();
+            const settings = settingsOverride && typeof settingsOverride === 'object' ? settingsOverride : readSettings();
             const transport = chatTransport(settings, { fetchImpl });
             const { url, model } = transport;
             if (!transport.ready) throw new Error(transport.missing);
@@ -692,13 +708,23 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                 }
                 let response;
                 let responseText = '';
+                let useMeowssiah = normalizeRequestProtocol(requestProtocolOverride ?? settings.requestProtocol, { defaultProtocol: STANDARD_PROTOCOL }) === MEOWSSIAH_PROTOCOL;
+                const isMakerSuiteSource = transport.kind === 'tavern' && normalizeTavernSource(settings.tavernSource) === 'makersuite';
+                let stripGeminiExtras = false;
                 for (let index = 0; index < tokenCandidates.length; index += 1) {
-                    const body = {
+                    const baseBody = {
                         model,
                         messages,
                         temperature: clampNumber(settings.temperature, 0.8, 0, 2),
                         ...(tokenCandidates[index] == null ? {} : { max_tokens: tokenCandidates[index] }),
                     };
+                    const body = useMeowssiah
+                        ? transformToMeowssiahRequest(baseBody, {
+                            isMakerSuiteSource,
+                            stripGeminiExtras,
+                            preset: settings.kotonePreset || null,
+                        })
+                        : baseBody;
                     const networkAttempts = longOutputLimit ? 2 : 1;
                     for (let networkAttempt = 0; networkAttempt < networkAttempts; networkAttempt += 1) {
                         try {
@@ -724,6 +750,16 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                     }
                     if (response.ok) break;
                     responseText = typeof response.text === 'function' ? await response.text().catch(() => '') : '';
+                    if (useMeowssiah && isMissingThoughtSignatureError(response.status, responseText)) {
+                        useMeowssiah = false;
+                        index -= 1;
+                        continue;
+                    }
+                    if (useMeowssiah && !stripGeminiExtras && isGeminiExtraFieldError(response.status, responseText)) {
+                        stripGeminiExtras = true;
+                        index -= 1;
+                        continue;
+                    }
                     const invalidArgument = Number(response.status) === 400
                         && /invalid[_ -]?argument|max[_ -]?tokens|output tokens|token limit/i.test(responseText);
                     if (!invalidArgument || index === tokenCandidates.length - 1) {
@@ -732,9 +768,22 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                     }
                 }
                 const json = await response.json();
-                const reply = String(json?.choices?.[0]?.message?.content || '').trim();
-                const finishReason = String(json?.choices?.[0]?.finish_reason || '');
-                const normalized = normalizeChatReply(reply, normalizeOptions);
+                const extracted = useMeowssiah ? extractMeowssiahReply(json) : null;
+                if (!silent && extracted?.thinkKotone) {
+                    try { settings.onKotoneThought?.(extracted.thinkKotone); } catch { /* ignore */ }
+                }
+                if (!silent && extracted?.idolPsychology) {
+                    try { settings.onIdolPsychology?.(extracted.idolPsychology); } catch { /* ignore */ }
+                }
+                const reply = useMeowssiah
+                    ? extracted.content
+                    : String(json?.choices?.[0]?.message?.content || '').trim();
+                const finishReason = useMeowssiah
+                    ? extracted.finishReason
+                    : String(json?.choices?.[0]?.finish_reason || '');
+                const normalized = expectBeats
+                    ? normalizeChatReply(reply, normalizeOptions)
+                    : { ok: Boolean(reply), error: 'AI 返回了空内容。', script: reply, beats: [] };
                 if (finishReason === 'length' || !normalized.ok) {
                     const error = new Error(finishReason === 'length' ? TRUNCATED_REPLY_MESSAGE : (normalized.error || '闲聊回复不是 Beat 格式。'));
                     error.rawText = reply;
@@ -761,6 +810,8 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                     saveScope,
                     text: reply,
                     rawText: reply,
+                    ...(extracted?.thinkKotone ? { thinkKotone: extracted.thinkKotone, thinkNya: extracted.thinkKotone } : {}),
+                    ...(extracted?.idolPsychology ? { idolPsychology: extracted.idolPsychology } : {}),
                     isFinal: true,
                 };
             } catch (error) {

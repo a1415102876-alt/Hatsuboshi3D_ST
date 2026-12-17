@@ -21,7 +21,7 @@ import {
     stageWorldScale,
     undoLayeredLookBones,
 } from './staging-hookup.js?v=20261208-head-height-v1';
-import { cameraForSpeaker } from './stage-director.js';
+import { cameraFeaturingSpeaker, cameraForSpeaker } from './stage-director.js';
 import { applyCameraPose } from './scene-free-look.js?v=20261103-camera-lens-v1';
 import { BokehDepthOfField, dofCurve } from './gakumas-bokeh-dof.js?v=20261206-vldof-jitter';
 import { evaluateCameraMotion } from './stage-camera-motion.js?v=20261208-camera-motion-v1';
@@ -288,6 +288,7 @@ export class BeatStagingV2 {
         this.medium = '';
         this.lookByIdol = {};
         this.resetSceneState();
+        this.applyMergedActors(director, null);
         if (!director?.entries) return;
         for (const entry of director.entries.values()) {
             const player = entry?.player;
@@ -393,20 +394,42 @@ export class BeatStagingV2 {
         // idols[0], idols[1], idols[2] always keep consistent left / center / right
         // physical positions even if the formation changes mid-scene (e.g. trio_circle <-> trio_row).
         const orderedFormationSlots = sortSlotsLeftToRight(staging.formation.slots);
-        if (speakerIndex >= 0 && orderedFormationSlots[speakerIndex]) {
-            staging.speakerSlot = orderedFormationSlots[speakerIndex].id;
+        const rawSpeakerSlot = staging.speakerSlot;
+        const trueSpeakerSlot = speakerIndex >= 0 ? (orderedFormationSlots[speakerIndex]?.id || null) : null;
+        const truePreviousSlot = previousIndex >= 0 ? (orderedFormationSlots[previousIndex]?.id || null) : null;
+        if (trueSpeakerSlot) {
+            staging.speakerSlot = trueSpeakerSlot;
+        }
+        // selectStaging indexed formation.slots in raw order (e.g. trio_v_shape: [front, back_left, back_right]),
+        // which swaps left (0) and center (1) compared to left-to-right placement ([back_left, front, back_right]).
+        // Re-align the director's speaker camera to trueSpeakerSlot before applying beat overrides.
+        if (trueSpeakerSlot && rawSpeakerSlot !== trueSpeakerSlot) {
+            const aligned = !staging.formationChanged && truePreviousSlot && trueSpeakerSlot !== truePreviousSlot
+                ? cameraForSpeaker(staging.formation, trueSpeakerSlot, requestedCamera || staging.cameraId)
+                : cameraFeaturingSpeaker(staging.formation, staging.camera, trueSpeakerSlot);
+            if (aligned) {
+                staging.camera = aligned;
+                staging.cameraId = aligned.id;
+            }
         }
 
         // Make beat camera selection deterministic regardless of visit order
         // (e.g. entering a 3-person beat for the first time or after a narrator
         // line should immediately focus the speaking idol instead of staying on
         // the wide establishing shot until stepping away and back).
-        if (beat.stagingCamera) {
-            const explicit = staging.formation.cameras.find(c => c.id === beat.stagingCamera);
-            if (explicit) {
-                staging.camera = explicit;
-                staging.cameraId = explicit.id;
-            }
+        // A slot-based camera id from the script (between_two_to_left, orbit_ots_on_front…)
+        // names a position, not a person, so it is turned toward whoever is speaking.
+        // shot="reaction" is the one way to keep a listener in the close-up.
+        const keepListener = effectiveShot === 'reaction';
+        const explicit = beat.stagingCamera
+            ? staging.formation.cameras.find(c => c.id === beat.stagingCamera) || null
+            : null;
+        if (explicit) {
+            const featured = count >= 2 && !keepListener
+                ? cameraFeaturingSpeaker(staging.formation, explicit, staging.speakerSlot)
+                : explicit;
+            staging.camera = featured;
+            staging.cameraId = featured.id;
         } else if (count >= 2 && effectiveShot === 'wide') {
             const wideCam = staging.formation.cameras.find(c => c.id === staging.formation.defaultCameraId && c.size === 'wide')
                 || staging.formation.cameras.find(c => c.size === 'wide' && !c.subjectSlot);
@@ -416,13 +439,12 @@ export class BeatStagingV2 {
             }
         } else if (count >= 2 && staging.speakerSlot && effectiveShot !== 'wide') {
             const isEstablishingWide = !staging.camera?.subjectSlot && staging.camera?.size === 'wide';
-            const wrongSubject = Boolean(staging.camera?.subjectSlot && staging.camera.subjectSlot !== staging.speakerSlot);
-            if (isEstablishingWide || wrongSubject) {
-                const speakerCam = cameraForSpeaker(staging.formation, staging.speakerSlot, staging.cameraId);
-                if (speakerCam) {
-                    staging.camera = speakerCam;
-                    staging.cameraId = speakerCam.id;
-                }
+            const speakerCam = isEstablishingWide
+                ? cameraForSpeaker(staging.formation, staging.speakerSlot, staging.cameraId)
+                : cameraFeaturingSpeaker(staging.formation, staging.camera, staging.speakerSlot);
+            if (speakerCam) {
+                staging.camera = speakerCam;
+                staging.cameraId = speakerCam.id;
             }
         }
 
@@ -578,6 +600,9 @@ export class BeatStagingV2 {
             }
         }
 
+        // In a 3D room every idol is drawn inside the host's scene pass.
+        this.applyMergedActors(director, scene3d ? host : null);
+
         // Hide the props the camera solver picked for this shot and push the near plane.
         this.applyCameraOcclusion(scene3d ? stage : null, cameraGuard, host, scale);
 
@@ -710,6 +735,19 @@ export class BeatStagingV2 {
             this.roomOcclusion = null;
         }
         return this.roomOcclusion;
+    }
+
+    // Guests share the host's room, camera, depth and post chain (one layer)
+    // instead of being composited as separate premultiplied layers.
+    applyMergedActors(director, host) {
+        if (!director?.entries) return;
+        for (const entry of director.entries.values()) {
+            const player = entry?.player;
+            if (typeof player?.setMergedHost !== 'function') continue;
+            const merge = this.mergeActors !== false && host && player !== host && entry.present
+                && player.sharedStage && player.sharedStage === host.sharedStage;
+            player.setMergedHost(merge ? host : null);
+        }
     }
 
     applyCameraOcclusion(stage, guard, host, scale) {

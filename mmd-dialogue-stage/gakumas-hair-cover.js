@@ -4,6 +4,17 @@ import { injectActorShader } from './gakumas-shader.js?v=20261202-def-smoothness
 
 export const HAIR_FADE_PARAMETERS = Object.freeze([0.75, 2, 0.4, 4]);
 
+// Material.copy JSON-serializes userData. Actor metadata holds live textures
+// and uniforms, which would encode whole images as data URLs during a clone.
+// Hide that field from copy without touching the material in the scene.
+export function cloneHairMaterial(source) {
+    const view = Object.create(source);
+    view.userData = {};
+    const copy = view.clone();
+    copy.userData = { ...source.userData };
+    return copy;
+}
+
 export function evaluateHairCoverAlpha(facing, vertical, mask, minimum = 0, parameters = HAIR_FADE_PARAMETERS) {
     const clamp = value => Math.max(0, Math.min(1, value));
     const fadeX = clamp((parameters[0] - facing) * parameters[1]);
@@ -59,7 +70,7 @@ export class HairCoverStage {
             ? geometry.groups.filter(group => group.materialIndex === materialIndex)
             : [{ start: 0, count: geometry.index?.count ?? geometry.attributes.position.count, materialIndex: 0 }];
         if (!groups.length) return;
-        const material = source.clone();
+        const material = cloneHairMaterial(source);
         for (const [name, uniform] of Object.entries(source.uniforms || {})) {
             if (!uniform.value?.isTexture) continue;
             const copiedTexture = material.uniforms[name].value;

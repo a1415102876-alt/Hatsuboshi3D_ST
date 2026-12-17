@@ -349,33 +349,104 @@ const AO_FRAGMENT = `
 uniform sampler2D gkDepth;
 uniform vec2 gkTexel;
 uniform vec2 gkCamera;
+uniform vec4 gkRay;
+uniform float gkRadius;
+uniform float gkPhase;
+uniform vec3 gkContactView;
 varying vec2 vUv;
-float gkViewDistance(float depth) {
-    float viewZ = (gkCamera.x * gkCamera.y) / ((gkCamera.y - gkCamera.x) * depth - gkCamera.y);
-    return -viewZ;
+
+// Reconstruct in metres from the actual (jittered) perspective projection.
+// Snap to full-resolution texel centres, including on odd-sized canvases.
+vec3 gkSamplePosition(vec2 uv) {
+    uv = (floor(uv / gkTexel) + 0.5) * gkTexel;
+    float d = texture2D(gkDepth, uv).r;
+    float z = gkCamera.x * gkCamera.y / (gkCamera.x + (1.0-d) * (gkCamera.y-gkCamera.x));
+    return vec3(uv * gkRay.xy + gkRay.zw, -1.0) * z;
 }
-float gkOccAt(vec2 uv, float center) {
-    float delta = center - gkViewDistance(texture2D(gkDepth, uv).r);
-    float weight = clamp(delta / 0.12, 0.0, 1.0);
-    return weight * (1.0 - smoothstep(0.22, 0.7, delta));
+vec3 gkTangent(vec2 uv, vec2 stepUv, vec3 p) {
+    vec3 a = p - gkSamplePosition(uv-stepUv);
+    vec3 b = gkSamplePosition(uv+stepUv) - p;
+    return abs(a.z) < abs(b.z) ? a : b;
+}
+// Short screen-space contact shadows fill small gaps in baked shadow
+// masks (chair legs, boxes). Reject unrelated foreground silhouettes.
+float gkContact(vec3 p, vec3 n, float jitter) {
+    float incidence = dot(n,gkContactView);
+    if (incidence < 0.12 || p.z < -12.0) return 0.0;
+    float bias = max(0.006,-p.z*gkTexel.y*1.5);
+    float shade = 0.0;
+    for (int i=0; i<7; ++i) {
+        float t = (float(i)+0.65+jitter*0.7)/8.0;
+        vec3 q = p + gkContactView*(0.32*t*t);
+        if (q.z >= -0.02) break;
+        vec2 uv = (q.xy/(-q.z)-gkRay.zw)/gkRay.xy;
+        if (any(lessThan(uv,vec2(0.0))) || any(greaterThanEqual(uv,vec2(1.0)))) break;
+        float gap = gkSamplePosition(uv).z-q.z;
+        float hit = smoothstep(bias,2.0*bias,gap) * (1.0-smoothstep(0.04,0.12,gap));
+        shade = max(shade,hit*(1.0-t*t));
+    }
+    return shade*smoothstep(0.12,0.65,incidence)*(1.0-smoothstep(7.0,12.0,-p.z));
 }
 void main() {
-    float depth = texture2D(gkDepth, vUv).r;
-    float occ = 0.0;
-    if (depth < 0.999) {
-        float center = gkViewDistance(depth);
-        vec2 radius = gkTexel * 14.0;
-        occ += gkOccAt(vUv + radius * vec2(1.0, 0.2), center);
-        occ += gkOccAt(vUv + radius * vec2(-0.8, 0.6), center);
-        occ += gkOccAt(vUv + radius * vec2(0.2, -1.0), center);
-        occ += gkOccAt(vUv + radius * vec2(-0.4, -0.7), center);
-        occ += gkOccAt(vUv + radius * vec2(0.9, 0.8), center);
-        occ += gkOccAt(vUv + radius * vec2(-1.0, -0.3), center);
-        occ += gkOccAt(vUv + radius * vec2(0.5, 0.9), center);
-        occ += gkOccAt(vUv + radius * vec2(-0.6, 0.4), center);
-        occ *= 0.125;
+    // Half-res centres often land exactly between two depth texels. Anchor
+    // the whole stencil first, or rounding can collapse a tangent to zero.
+    vec2 origin = (floor(vUv/gkTexel + 0.001) + 0.5) * gkTexel;
+    vec3 p = gkSamplePosition(origin);
+    float distance = -p.z;
+    if (distance >= 24.0) {
+        gl_FragColor = vec4(0.0,1.0,0.0,1.0);
+        return;
     }
-    gl_FragColor = vec4(occ, 0.0, 0.0, 1.0);
+    // Use the neighbour on the same surface at a silhouette. On a flat
+    // floor, even a very oblique one, the normal rejects coplanar samples.
+    vec3 dx = gkTangent(origin,vec2(gkTexel.x,0.0),p);
+    vec3 dy = gkTangent(origin,vec2(0.0,gkTexel.y),p);
+    vec3 n = normalize(cross(dx,dy));
+    float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+    float angle = 6.2831853 * (noise + gkPhase);
+    vec2 dir = vec2(cos(angle),sin(angle));
+    vec2 radius = min(gkRadius / distance, 0.17) / gkRay.xy;
+    float occ = 0.0;
+    for (int i=0; i<12; ++i) {
+        float r = (float(i)+0.25+0.5*fract(noise*7.0+gkPhase)) / 12.0;
+        vec2 uv = origin + dir * radius * r;
+        dir = mat2(-0.737369,0.675490,-0.675490,-0.737369) * dir;
+        if (any(lessThan(uv,vec2(0.0))) || any(greaterThanEqual(uv,vec2(1.0)))) continue;
+        vec3 v = gkSamplePosition(uv) - p;
+        float d2 = max(dot(v,v),1e-7);
+        float horizon = max(0.0,(dot(n,v)-0.002)*inversesqrt(d2)-0.055);
+        occ += horizon * max(0.0,1.0-d2/(gkRadius*gkRadius));
+    }
+    occ *= (1.0-smoothstep(12.0,24.0,distance)) / 12.0;
+    occ += 0.10*gkContact(p,n,fract(noise+gkPhase));
+    // Store linear depth in two RGBA8 channels for the edge-aware resolve.
+    float packedZ = distance * (255.0/24.0);
+    gl_FragColor = vec4(occ,floor(packedZ)/255.0,fract(packedZ),1.0);
+}
+`;
+
+// Smooth sampling noise before upscaling. Keep the centre depth intact
+// so that the full-resolution pass can still reject foreground edges.
+const AO_FILTER_FRAGMENT = `
+uniform sampler2D gkAo;
+uniform vec2 gkAoSize;
+varying vec2 vUv;
+void main() {
+    vec3 center = texture2D(gkAo,vUv).rgb;
+    float z = 24.0*(center.g+center.b/255.0);
+    if (z >= 24.0) {
+        gl_FragColor = vec4(center,1.0);
+        return;
+    }
+    vec2 sum = vec2(center.r,1.0)*4.0;
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        if (x==0 && y==0) continue;
+        vec3 s = texture2D(gkAo,vUv+vec2(x,y)/gkAoSize).rgb;
+        float dz = (24.0*(s.g+s.b/255.0)-z)/(0.006+0.009*z);
+        float w = (x==0 || y==0 ? 2.0 : 1.0)/(1.0+dz*dz);
+        sum += vec2(s.r,1.0)*w;
+    }
+    gl_FragColor = vec4(sum.x/sum.y,center.gb,1.0);
 }
 `;
 
@@ -383,15 +454,33 @@ const SPACE_FRAGMENT = `
 uniform sampler2D gkSource;
 uniform sampler2D gkDepth;
 uniform sampler2D gkAo;
+uniform float gkAoStrength;
+uniform float gkReflectFloor;
+uniform vec2 gkAoSize;
 uniform sampler2D gkVelocity;
 uniform vec2 gkTexel;
 uniform vec2 gkCamera;
 uniform mat4 gkProj;
 uniform mat4 gkInvProj;
-uniform vec3 gkContactView;
 uniform vec3 gkViewUp;
 uniform float gkHasVelocity;
 varying vec2 vUv;
+vec2 gkOccSample(vec2 pixel, float center) {
+    vec3 s = texture2D(gkAo,(pixel+0.5)/gkAoSize).rgb;
+    float delta = (24.0*(s.g+s.b/255.0)-center) / (0.012+0.018*center);
+    float w = 1.0 / (1.0+delta*delta);
+    return vec2(s.r*w,w);
+}
+float gkOcclusion(float depth) {
+    float center = gkCamera.x * gkCamera.y / (gkCamera.x + (1.0-depth)*(gkCamera.y-gkCamera.x));
+    if (center >= 24.0) return 0.0;
+    vec2 px = vUv*gkAoSize - 0.5;
+    vec2 base = floor(px), w = mix(vec2(0.25),vec2(0.75),fract(px));
+    vec2 a = mix(gkOccSample(base,center),gkOccSample(base+vec2(1,0),center),w.x);
+    vec2 b = mix(gkOccSample(base+vec2(0,1),center),gkOccSample(base+vec2(1,1),center),w.x);
+    vec2 result = mix(a,b,w.y);
+    return min(0.48, gkAoStrength * result.x / max(result.y,0.075));
+}
 vec3 gkViewAt(vec2 uv) {
     float depth = texture2D(gkDepth, uv).r;
     vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -408,16 +497,20 @@ vec3 gkViewNormal(vec2 uv) {
     return normal;
 }
 void main() {
-    vec2 velocity = gkHasVelocity > 0.5 ? texture2D(gkVelocity, vUv).xy : vec2(0.0);
-    velocity = clamp(velocity, vec2(-0.04), vec2(0.04)) * 0.35;
-    vec3 color = texture2D(gkSource, vUv).rgb * 0.4;
-    color += texture2D(gkSource, clamp(vUv + velocity * 0.35, 0.0, 1.0)).rgb * 0.2;
-    color += texture2D(gkSource, clamp(vUv - velocity * 0.35, 0.0, 1.0)).rgb * 0.2;
-    color += texture2D(gkSource, clamp(vUv + velocity, 0.0, 1.0)).rgb * 0.1;
-    color += texture2D(gkSource, clamp(vUv - velocity, 0.0, 1.0)).rgb * 0.1;
-    vec3 position = gkViewAt(vUv);
+    vec4 source = texture2D(gkSource, vUv);
+    vec3 color = source.rgb;
+    if (gkHasVelocity > 0.5) {
+        vec2 velocity = clamp(texture2D(gkVelocity,vUv).xy, vec2(-0.04), vec2(0.04)) * 0.35;
+        color *= 0.4;
+        color += texture2D(gkSource, clamp(vUv + velocity * 0.35, 0.0, 1.0)).rgb * 0.2;
+        color += texture2D(gkSource, clamp(vUv - velocity * 0.35, 0.0, 1.0)).rgb * 0.2;
+        color += texture2D(gkSource, clamp(vUv + velocity, 0.0, 1.0)).rgb * 0.1;
+        color += texture2D(gkSource, clamp(vUv - velocity, 0.0, 1.0)).rgb * 0.1;
+    }
     float depth = texture2D(gkDepth, vUv).r;
-    if (depth < 0.999) {
+    if (gkAoStrength > 0.0) color *= 1.0 - gkOcclusion(depth);
+    if (gkReflectFloor > 0.5 && depth < 0.999) {
+        vec3 position = gkViewAt(vUv);
         vec3 normal = gkViewNormal(vUv);
         if (dot(normal, normal) > 0.5) {
             // World up, not screen up. A chest or shoulder can point up on
@@ -450,7 +543,7 @@ void main() {
             color += reflection * reflectedWeight * 0.22;
         }
     }
-    gl_FragColor = vec4(max(color, vec3(0.0)), texture2D(gkSource, vUv).a);
+    gl_FragColor = vec4(max(color, vec3(0.0)), source.a);
 }
 `;
 
@@ -531,15 +624,21 @@ void main() {
     vec3 bloomAdd = bloom * gkBloomIntensity * gkBloomColor;
     color += bloomAdd;
     if (gkStarWeight > 0.0) {
-        vec2 streak = vec2(0.02, 0.004);
-        vec2 cross = vec2(-streak.y, streak.x);
-        vec3 star = texture2D(gkBloomMap, clamp(vUv + streak, 0.0, 1.0)).rgb;
-        star += texture2D(gkBloomMap, clamp(vUv - streak, 0.0, 1.0)).rgb;
-        star += texture2D(gkBloomMap, clamp(vUv + streak * 2.2, 0.0, 1.0)).rgb;
-        star += texture2D(gkBloomMap, clamp(vUv - streak * 2.2, 0.0, 1.0)).rgb;
-        star += texture2D(gkBloomMap, clamp(vUv + cross * 1.6, 0.0, 1.0)).rgb;
-        star += texture2D(gkBloomMap, clamp(vUv - cross * 1.6, 0.0, 1.0)).rgb;
-        color += star * gkStarWeight * gkBloomIntensity;
+        // Thresholded smooth star streak: only ultra-bright lamp cores (> 1.2 HDR) emit
+        // tight decaying rays, preventing shifted ghost silhouettes around lit idols.
+        vec2 rayA = vec2(0.0055, 0.0012);
+        vec2 rayB = vec2(-rayA.y, rayA.x);
+        vec3 star = vec3(0.0);
+        for (int i = 1; i <= 4; i++) {
+            float fi = float(i);
+            float w = pow(0.55, fi);
+            vec3 s1 = max(texture2D(gkBloomMap, clamp(vUv + rayA * fi, 0.0, 1.0)).rgb - vec3(1.2), vec3(0.0));
+            vec3 s2 = max(texture2D(gkBloomMap, clamp(vUv - rayA * fi, 0.0, 1.0)).rgb - vec3(1.2), vec3(0.0));
+            vec3 s3 = max(texture2D(gkBloomMap, clamp(vUv + rayB * fi, 0.0, 1.0)).rgb - vec3(1.2), vec3(0.0));
+            vec3 s4 = max(texture2D(gkBloomMap, clamp(vUv - rayB * fi, 0.0, 1.0)).rgb - vec3(1.2), vec3(0.0));
+            star += (s1 + s2 + s3 + s4) * w;
+        }
+        color += star * (gkStarWeight * 0.65) * gkBloomIntensity;
     }
     if (gkFlareWeight > 0.0) {
         color += gkFlare(vUv, gkFlare0, gkFlare0A, gkFlare0B);
@@ -765,8 +864,6 @@ export class GakumasPostPass {
             this.spaceA.texture.colorSpace = THREE.NoColorSpace;
             this.spaceB.texture.colorSpace = THREE.NoColorSpace;
         }
-        this.contactWorld = new THREE.Vector3(0.25, 0.9, 0.3).normalize();
-        this.contactView = new THREE.Vector3();
         this.viewUp = new THREE.Vector3(0, 1, 0);
         this.depthOfField = null;
         this.scene = new THREE.Scene();
@@ -871,17 +968,27 @@ export class GakumasPostPass {
             gkDepth: { value: this.depth },
             gkTexel: { value: new THREE.Vector2() },
             gkCamera: { value: new THREE.Vector2(0.1, 1000) },
+            gkRay: { value: new THREE.Vector4() },
+            gkRadius: { value: 0.55 },
+            gkPhase: { value: 0 },
+            gkContactView: { value: new THREE.Vector3() },
+        });
+        this.aoFilterMaterial = shader(AO_FILTER_FRAGMENT, {
+            gkAo: { value: this.spaceA.texture },
+            gkAoSize: { value: new THREE.Vector2() },
         });
         this.spaceMaterial = shader(SPACE_FRAGMENT, {
             gkSource: { value: this.color.texture },
             gkDepth: { value: this.depth },
-            gkAo: { value: this.spaceB.texture },
+            gkAo: { value: null },
+            gkAoSize: this.aoFilterMaterial.uniforms.gkAoSize,
+            gkAoStrength: { value: 0 },
+            gkReflectFloor: { value: 1 },
             gkVelocity: { value: this.velocityTarget.texture },
             gkTexel: { value: new THREE.Vector2() },
             gkCamera: { value: new THREE.Vector2(0.1, 1000) },
             gkProj: { value: new THREE.Matrix4() },
             gkInvProj: { value: new THREE.Matrix4() },
-            gkContactView: { value: new THREE.Vector3(0, 1, 0) },
             gkViewUp: { value: new THREE.Vector3(0, 1, 0) },
             gkHasVelocity: { value: 0 },
         });
@@ -1210,13 +1317,29 @@ export class GakumasPostPass {
         return low.texture;
     }
 
-    applyCaptureSpace(source, viewCamera) {
+    applyCaptureSpace(source, viewCamera, captureSpace = true, occlusion = null) {
+        const scale = occlusion?.scale || 1;
         const near = Math.max(viewCamera.near || 0.1, 1e-4);
         const far = Math.max(viewCamera.far || 1000, near + 0.01);
-        const camera = this.aoMaterial.uniforms.gkCamera.value;
-        camera.set(near, far);
-        this.spaceMaterial.uniforms.gkCamera.value.copy(camera);
         const uniforms = this.spaceMaterial.uniforms;
+        uniforms.gkCamera.value.set(near/scale, far/scale);
+        uniforms.gkReflectFloor.value = captureSpace ? 1 : 0;
+        uniforms.gkAoStrength.value = occlusion?.strength || 0;
+        uniforms.gkAo.value = null;
+        if (occlusion) {
+            const ao = this.aoMaterial.uniforms;
+            const p = viewCamera.projectionMatrix.elements;
+            ao.gkRay.value.set(2/p[0],2/p[5],(p[8]-1)/p[0],(p[9]-1)/p[5]);
+            ao.gkTexel.value.set(1/this.color.width,1/this.color.height);
+            ao.gkCamera.value.copy(uniforms.gkCamera.value);
+            ao.gkRadius.value = occlusion.radius;
+            ao.gkContactView.value.copy(occlusion.toLight).transformDirection(viewCamera.matrixWorldInverse);
+            ao.gkPhase.value = this.modules.taa ? (this.frame % 8) * 0.375 : 0;
+            this.blit(this.aoMaterial, this.spaceA);
+            uniforms.gkAoSize.value.set(this.spaceA.width,this.spaceA.height);
+            this.blit(this.aoFilterMaterial, this.spaceB);
+            uniforms.gkAo.value = this.spaceB.texture;
+        }
         uniforms.gkSource.value = source;
         uniforms.gkDepth.value = this.depth;
         uniforms.gkVelocity.value = this.velocityFrame ? this.velocityTarget.texture : this.velocity.fallbackTexture;
@@ -1224,8 +1347,6 @@ export class GakumasPostPass {
         uniforms.gkTexel.value.set(1 / this.color.width, 1 / this.color.height);
         uniforms.gkProj.value.copy(viewCamera.projectionMatrix);
         uniforms.gkInvProj.value.copy(viewCamera.projectionMatrixInverse);
-        this.contactView.copy(this.contactWorld).transformDirection(viewCamera.matrixWorldInverse);
-        uniforms.gkContactView.value.copy(this.contactView);
         this.viewUp.set(0, 1, 0).transformDirection(viewCamera.matrixWorldInverse).normalize();
         uniforms.gkViewUp.value.copy(this.viewUp);
         this.blit(this.spaceMaterial, this.spaceFull);
@@ -1262,7 +1383,7 @@ export class GakumasPostPass {
         });
     }
 
-    render(draw, viewCamera, { present = true, composite = true, captureOutput = false, velocityRoot = null } = {}) {
+    render(draw, viewCamera, { present = true, composite = true, captureOutput = false, velocityRoot = null, captureSpace = true, occlusion = null, drawForeground = null } = {}) {
         this.renderer.getSize(this.size);
         this.setSize(this.size.x, this.size.y);
         const useTaa = this.modules.taa && !!viewCamera;
@@ -1289,7 +1410,25 @@ export class GakumasPostPass {
             } else {
                 this.velocityFrame = false;
             }
-            if (viewCamera) source = this.applyCaptureSpace(this.color.texture, viewCamera);
+            if (viewCamera && (captureSpace || occlusion)) {
+                source = this.applyCaptureSpace(source, viewCamera, captureSpace, occlusion);
+            }
+            if (drawForeground) {
+                // The full-screen copy preserves the original depth and stencil.
+                // Foreground geometry is depth-tested, then shares TAA and grading
+                // with the environment without participating in its occlusion.
+                this.renderer.autoClear = false;
+                try {
+                    if (source !== this.color.texture) {
+                        this.copyMaterial.uniforms.gkSource.value = source;
+                        this.blit(this.copyMaterial, this.color);
+                        source = this.color.texture;
+                    } else this.renderer.setRenderTarget(this.color);
+                    drawForeground();
+                } finally {
+                    this.renderer.autoClear = true;
+                }
+            }
             if (useTaa) this.taaMaterial.uniforms.gkCurrent.value = source;
             const resolved = useTaa ? this.resolveHistory(viewCamera) : null;
             this.taaMaterial.uniforms.gkCurrent.value = this.color.texture;
@@ -1400,6 +1539,7 @@ export class GakumasPostPass {
         this.dofMaterial.dispose();
         this.fxaaMaterial.dispose();
         this.aoMaterial.dispose();
+        this.aoFilterMaterial.dispose();
         this.spaceMaterial.dispose();
         this.taaMaterial.dispose();
         this.compositeMaterial.dispose();

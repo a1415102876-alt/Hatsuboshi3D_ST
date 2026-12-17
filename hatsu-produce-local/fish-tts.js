@@ -19,7 +19,7 @@
   const PRODUCER_REFERENCE_ID = "297a6fd278df47c3b9da9bfdf55ac89a"; // Fish Audio's Satoru (Japanese male).
   const KANAE_REFERENCE_ID = "df77ae3e7b3b45798c0641f6a2fe928f";
   const DEFAULT_WORKER_ORIGIN = "https://tts.sawadaz.xyz";
-  const DEFAULT_MODEL = "s2.1-pro-free";
+  const DEFAULT_MODEL = "s3-pro-free";
   const PRONUNCIATION_VERSION = "20261112-hkne-hiwatari-kanae-v1";
   // User-supplied kana readings; generated offline with tools/generate-fish-pronunciation.py.
   // Pitch is OpenJTalk's default inference, not extracted game voice accent.
@@ -291,6 +291,8 @@
   function sanitizeFishTags(value) {
     const source = decodeEntities(value)
       .replace(/<[^>]*>/g, "")
+      .replace(/[（(][^()（）]*[）)]/g, "")
+      .replace(/\*[^*\n]+\*/g, "")
       .replace(/\[([^\]]*)\]/g, (match, rawTag) => {
         const tag = String(rawTag || "").trim().toLowerCase();
         return ALLOWED_TAG_SET.has(tag) ? `[${tag}]` : "";

@@ -146,6 +146,27 @@ export function cameraForSpeaker(formation, speakerSlot, currentCameraId) {
     return subjectCameras.find(camera => camera.speakerShot) || subjectCameras[0];
 }
 
+/**
+ * Keep the speaker in frame. A camera tied to a standing position (subjectSlot,
+ * e.g. between_two_to_left) only means "close on whoever stands there", and the
+ * script writer does not know who stands where. If it features someone else, or
+ * shows the speaker only as a blurred foreground shoulder, switch to the same
+ * kind of shot on the speaker. Cameras without a subject (wide, pair shots that
+ * include the speaker) stay as they are.
+ * @param {ReturnType<typeof getFormation>} formation
+ * @param {object} camera
+ * @param {string|null} speakerSlot
+ */
+export function cameraFeaturingSpeaker(formation, camera, speakerSlot) {
+    if (!formation || !camera || !speakerSlot) return camera;
+    const featuresOther = Boolean(camera.subjectSlot && camera.subjectSlot !== speakerSlot);
+    const speakerIsBackOnly = !camera.subjectSlot && camera.foregroundSlot === speakerSlot;
+    if (!featuresOther && !speakerIsBackOnly) return camera;
+    const sameKind = formation.cameras.find(entry => entry.subjectSlot === speakerSlot
+        && entry.family === camera.family && entry.size === camera.size);
+    return sameKind || cameraForSpeaker(formation, speakerSlot, camera.id) || camera;
+}
+
 function invalid(reason) {
     return {
         ok: false,
